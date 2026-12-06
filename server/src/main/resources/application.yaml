@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: routinefit-server
+  flyway:
+    locations: classpath:db/migration
+
+management:
+  endpoint:
+    health:
+      show-components: always

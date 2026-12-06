@@ -1,0 +1,47 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+
+# Local properties (sdk.dir 등 로컬 경로)
+local.properties
+
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+
+# Git worktree
+.worktrees/
+
+# 로컬 도구 디렉터리
+.superpowers/
+.dashboard/
+
+# 비밀값 (규칙은 CONTRIBUTING.md 참고)
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+*.p8
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+app/iosApp/Configuration/Config.local.xcconfig
+
+# 비공개 기획 저장소 클론
+planning/

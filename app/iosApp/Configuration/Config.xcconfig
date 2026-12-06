@@ -1,0 +1,5 @@
+TEAM_ID=
+BUNDLE_ID=com.routinefit.app
+APP_NAME=RoutineFit
+
+#include? "Config.local.xcconfig"
