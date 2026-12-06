@@ -3,7 +3,7 @@ feature: 저장소 운영 규칙과 public·private 저장소 분리
 slug: issue-8-repo-rules
 status: FROZEN
 frozen_at: 2026-12-06
-verdict_commit:
+verdict_commit: 21eae17
 source: 기획 저장소 #8, 2026-12-06 대화(문서 비공개 범위·#8 먼저)
 ---
 
@@ -97,6 +97,63 @@ $ git status --porcelain (새 worktree)
  M server/gradlew.bat
 ```
 
+### 분리 실행 (2026-12-06)
+
+- 기획 저장소 이름 변경 → public 저장소 생성, 초기 커밋 `4bc9182`(부모 없음, 작성자 noreply 이메일)를 `dev`·`main`에 push.
+- 설정·ruleset·라벨 9개·마일스톤 4개·이슈 12개(#1~#12, 번호 대응 일치) 생성, 기획 저장소 원본 12개는 링크 댓글과 함께 닫음.
+- 기획 저장소 정리 PR(기획 저장소 PR #27) squash 머지, 기획 저장소 #8 닫힘.
+- 로컬: 옛 폴더를 `routine-fit-old`로 옮기고 public 클론 + `planning/`(private 클론) 구성, 현황판 스크립트를 두 저장소에서 읽도록 바꿈.
+
+### 최종 리뷰 반영 (2026-12-06)
+
+- 마일스톤 마감일이 하루 앞당겨져 있던 것을 원본과 같게 고침(M0 12/8 · M1 12/15 · M2 12/20 · M3 12/31).
+- ruleset을 브랜치별 두 개로 나눔: `dev`는 squash만, `main`은 merge commit만. AC4의 규칙(PR 필수·강제 push 금지·삭제 금지)은 그대로다.
+- squash 커밋 제목을 PR 제목으로, merge commit은 PR 제목·본문으로 설정. wiki 끔, Dependabot 알림·비공개 취약점 신고 켬.
+- `CONTRIBUTING.md`: push protection 범위, 브랜치별 머지 방식 강제, 소유자 직접 push 불가, PR 제목 규칙을 실제 설정에 맞춤. `*.env`·`*.pem`·`*.key` 무시와 검사 표본 3개 추가.
+
+### Gate 2 (2026-12-06, 브랜치 `docs/issue-8-split-record` @ `21eae17`, 새 클론은 public `dev` @ `4bc9182`)
+
+AC7 주: 라벨이 없는 #1은 원본(기획 저장소 #7)에도 라벨이 없었다. 원본과 같은 라벨을 붙였다.
+
+```
+$ gh repo view geonyeop123/routine-fit --json visibility,defaultBranchRef; gh api repos/geonyeop123/routine-fit/branches
+PUBLIC / dev
+dev,main
+$ git -C <새 클론> log --all --name-only --format= | grep -cE "^docs/(0[1-4]-|research/)"
+0
+$ gh repo view geonyeop123/routine-fit-planning --json visibility; contents?ref=dev; contents/docs?ref=dev
+PRIVATE
+.gitignore,README.md,docs
+01-item-sketch.md,02-market-analysis.md,03-mvp-roadmap.md,04-feature-spec.md,research
+$ gh api repos/geonyeop123/routine-fit/rulesets/<id> (각각)
+dev 보호 active ["refs/heads/dev"] ["deletion","non_fast_forward","pull_request"] merge=["squash"] approvals=0 bypass=0
+main 보호 active ["refs/heads/main"] ["deletion","non_fast_forward","pull_request"] merge=["merge"] approvals=0 bypass=0
+$ gh api repos/geonyeop123/routine-fit --jq {...}
+squash=true merge=true rebase=false auto_delete=true secret_scanning=enabled push_protection=enabled squash_title=PR_TITLE
+$ gh api repos/geonyeop123/routine-fit/contents/.github(/ISSUE_TEMPLATE)?ref=dev; grep "^## " CONTRIBUTING.md
+ISSUE_TEMPLATE,pull_request_template.md
+bug.md,config.yml,feature.md
+## 1. 브랜치 전략 ## 2. 커밋 규칙 ## 3. PR 규칙 ## 4. 비밀값 관리 
+$ gh issue list (PUB open: 개수, 마일스톤 없는 수, 라벨 없는 번호) / (PRI open 번호)
+12 / 0 / [1]
+[23]
+$ gh issue view N -R geonyeop123/routine-fit-planning (닫힌 원본 12개의 상태)
+     12 CLOSED
+$ bash scripts/check-ignored-secrets.sh  (브랜치 docs/issue-8-split-record)
+exit=0
+$ git -C <새 클론> status --porcelain
+(빈 출력)
+$ git -C <새 클론> grep -nE "\]\((\.\./)*(0[1-4]-[a-z-]+\.md|research/)" -- docs
+(0건, exit=1)
+$ git -C L remote get-url origin; git -C L/planning remote get-url origin; status --porcelain 둘
+https://github.com/geonyeop123/routine-fit.git
+https://github.com/geonyeop123/routine-fit-planning.git
+(빈 출력)
+$ ./server/gradlew -p server build ; ./app/gradlew -p app :androidApp:assembleDebug
+R1 exit=0
+R2 exit=0
+```
+
 ## 사람 확인 (T4)
 
 없음.
@@ -110,11 +167,12 @@ $ git status --porcelain (새 worktree)
 ## 최종 판정
 
 ```
-DoD VERDICT: issue-8-repo-rules @ <commit SHA>
+DoD VERDICT: issue-8-repo-rules @ 21eae17
   수용기준 표:     11개  (T1 1 · T2 10 · T3 0 · T4 0)
-  T1/T2 자동:      11개 중 <p>개 PASS
-  T3 기록 제출:    0개 중 0건
-  T4 사람 확인:    0개 중 0건 완료, 0건 대기
-  변경 요청:       <k>건
-  =>
+  T1/T2 자동:      11개 중 11개 PASS
+  T3 기록 제출:    0개
+  T4 사람 확인:    0개
+  회귀 방어선:     R1·R2 PASS
+  변경 요청:       1건 (이슈 번호 표기만, 기준 의미 불변)
+  => VERIFIED
 ```
