@@ -106,7 +106,7 @@ $ git status --porcelain (새 worktree)
 
 ### 최종 리뷰 반영 (2026-12-06)
 
-- 마일스톤 마감일이 하루 앞당겨져 있던 것을 원본과 같게 고침(M0 12/8 · M1 12/15 · M2 12/20 · M3 12/31).
+- 마일스톤 마감일이 하루 앞당겨져 있던 것을 원본과 같게 고침. 이후 사용자 결정으로 public 마일스톤의 마감일·설명과 제목의 날짜를 지웠다(일정은 기획 저장소에서 관리).
 - ruleset을 브랜치별 두 개로 나눔: `dev`는 squash만, `main`은 merge commit만. AC4의 규칙(PR 필수·강제 push 금지·삭제 금지)은 그대로다.
 - squash 커밋 제목을 PR 제목으로, merge commit은 PR 제목·본문으로 설정. wiki 끔, Dependabot 알림·비공개 취약점 신고 켬.
 - `CONTRIBUTING.md`: push protection 범위, 브랜치별 머지 방식 강제, 소유자 직접 push 불가, PR 제목 규칙을 실제 설정에 맞춤. `*.env`·`*.pem`·`*.key` 무시와 검사 표본 3개 추가.
