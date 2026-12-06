@@ -32,7 +32,10 @@ xcuserdata/
 # 비밀값 (규칙은 CONTRIBUTING.md 참고)
 .env
 .env.*
+*.env
 !.env.example
+*.pem
+*.key
 *.jks
 *.keystore
 keystore.properties

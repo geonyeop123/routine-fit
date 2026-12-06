@@ -46,13 +46,13 @@ public이 되면 Actions가 무료 무제한이 되고(macOS 러너 포함, #1�
 `{type}`은 커밋 type과 같다.
 
 - 저장소 머지 방식은 squash와 merge commit만 켜고 rebase는 끈다. 머지된 브랜치는 자동 삭제한다.
-- **브랜치 보호(ruleset):** `dev`·`main`은 PR로만 바꾸고, 강제 push와 삭제를 막는다.
+- **브랜치 보호(ruleset):** `dev`·`main`은 PR로만 바꾸고, 강제 push와 삭제를 막는다. 최종 리뷰 뒤 ruleset을 브랜치별 두 개로 나눠 `dev`는 squash만, `main`은 merge commit만 허용하게 했다. 출시 PR을 실수로 squash하면 두 브랜치 이력이 갈라지기 때문이다.
   - 혼자 개발하므로 승인 수 요구는 0으로 둔다. 자기 PR은 자기가 승인할 수 없다.
   - 필수 상태 체크는 #1에서 CI job이 생긴 뒤 이 ruleset에 더한다.
 
 ## 커밋 규칙
 
-`{type}: {한글 제목} (#{이슈})` + 빈 줄 + `- ` 불릿 본문. squash 머지 커밋도 같은 형식이다(PR 제목 = 커밋 제목).
+`{type}: {한글 제목} (#{이슈})` + 빈 줄 + `- ` 불릿 본문. squash 커밋 제목은 PR 제목에 GitHub가 ` (#PR)`을 붙인 것이다(`squash_merge_commit_title=PR_TITLE`). 그래서 PR 제목에는 이슈 번호를 넣지 않는다. `main`의 merge commit은 PR 제목·본문을 쓴다.
 
 | type | 쓰는 곳 |
 |---|---|
@@ -82,7 +82,7 @@ public이 되면 Actions가 무료 무제한이 되고(macOS 러너 포함, #1�
 | Apple 키·프로비저닝 | 로컬·Actions secrets | `*.p8`, `*.p12`, `*.mobileprovision` 무시 |
 | Firebase 등 설정 파일 | 로컬 | `google-services.json`, `GoogleService-Info.plist` 무시 |
 
-- **GitHub 설정:** public 저장소에서 secret scanning과 push protection을 켠다. 비밀값이 섞인 push를 GitHub가 거부한다.
+- **GitHub 설정:** public 저장소에서 secret scanning과 push protection을 켠다. GitHub가 막는 것은 알려진 제공자의 토큰 형식뿐이라 DB 비밀번호·JWT 키 같은 값은 무시 규칙과 리뷰로 막는다. Dependabot 알림과 비공개 취약점 신고도 켠다.
 - **문서화:** 이 규칙들은 `CONTRIBUTING.md`에 적는다.
 
 ## 정리할 문제
