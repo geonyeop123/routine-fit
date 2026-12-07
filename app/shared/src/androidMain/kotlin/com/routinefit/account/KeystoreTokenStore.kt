@@ -3,7 +3,6 @@ package com.routinefit.account
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import kotlinx.serialization.json.Json
 import java.security.KeyStore
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
@@ -47,7 +46,7 @@ class KeystoreTokenStore(
         cipher.init(Cipher.ENCRYPT_MODE, existingOrNewKey())
         val iv = cipher.iv
         check(iv.size == IV_LENGTH) { "GCM IV 길이가 ${iv.size}바이트다" }
-        val encrypted = cipher.doFinal(Json.encodeToString(StoredTokens.serializer(), tokens).encodeToByteArray())
+        val encrypted = cipher.doFinal(StoredTokensJson.encodeToString(StoredTokens.serializer(), tokens).encodeToByteArray())
         val saved = prefs.edit().putString(PREF_KEY, Base64.encode(iv + encrypted)).commit()
         check(saved) { "토큰을 저장하지 못했다" }
     }
@@ -79,7 +78,7 @@ class KeystoreTokenStore(
     // SerializationException도 IllegalArgumentException이다
     private fun decodeTokens(json: String): StoredTokens? =
         try {
-            Json.decodeFromString(StoredTokens.serializer(), json)
+            StoredTokensJson.decodeFromString(StoredTokens.serializer(), json)
         } catch (e: IllegalArgumentException) {
             null
         }

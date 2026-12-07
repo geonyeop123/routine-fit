@@ -10,7 +10,6 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import kotlinx.serialization.json.Json
 import platform.CoreFoundation.CFDictionaryAddValue
 import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFMutableDictionaryRef
@@ -74,7 +73,7 @@ class KeychainTokenStore(
                 }
             } ?: return null
         return try {
-            Json.decodeFromString(StoredTokens.serializer(), data.toByteArray().decodeToString())
+            StoredTokensJson.decodeFromString(StoredTokens.serializer(), data.toByteArray().decodeToString())
         } catch (e: IllegalArgumentException) {
             // SerializationException도 IllegalArgumentException이다
             null
@@ -82,7 +81,7 @@ class KeychainTokenStore(
     }
 
     override fun write(tokens: StoredTokens) {
-        val value = Json.encodeToString(StoredTokens.serializer(), tokens).encodeToByteArray().toNSData()
+        val value = StoredTokensJson.encodeToString(StoredTokens.serializer(), tokens).encodeToByteArray().toNSData()
         val identity =
             arrayOf<Pair<CFStringRef?, Any?>>(
                 kSecClass to kSecClassGenericPassword,

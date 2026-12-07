@@ -98,6 +98,49 @@ class TokenLossGuardTest {
         }
 
     @Test
+    fun retryWithStoredRefreshTokenRejectedAgainWhileStoreStillHoldsItIssuesOnce() =
+        runTest {
+            val store = FakeTokenStore(original)
+            val fixture =
+                fixture(store) { call ->
+                    if (call.refreshTokenInBody() == "R0") store.replaceFromOutside(StoredTokens("A2", "R2"))
+                    invalidRefreshToken()
+                }
+
+            val response = fixture.client.get("accounts/me")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(listOf("R0", "R2"), fixture.server.calls(REFRESH).map { it.refreshTokenInBody() })
+            assertEquals(1, fixture.server.calls(ANONYMOUS).size)
+            assertEquals(StoredTokens("A9", "R9"), store.tokens)
+            assertEquals(listOf("Bearer A0", "Bearer A9"), fixture.server.calls(ME).map { it.authorization })
+        }
+
+    @Test
+    fun retryRejectedAgainAfterAThirdWriterReplacedStoreGivesUpWithoutIssuing() =
+        runTest {
+            val store = FakeTokenStore(original)
+            val fixture =
+                fixture(store) { call ->
+                    when (call.refreshTokenInBody()) {
+                        "R0" -> store.replaceFromOutside(StoredTokens("A2", "R2"))
+
+                        // 두 번째 거절을 확인하기 전에 또 다른 쪽이 저장소를 바꿨다
+                        "R2" -> store.replaceFromOutside(StoredTokens("A3", "R3"))
+                    }
+                    invalidRefreshToken()
+                }
+
+            val response = fixture.client.get("accounts/me")
+
+            assertEquals(HttpStatusCode.Unauthorized, response.status)
+            assertEquals(listOf("R0", "R2"), fixture.server.calls(REFRESH).map { it.refreshTokenInBody() })
+            assertEquals(0, fixture.server.calls(ANONYMOUS).size)
+            assertEquals(StoredTokens("A3", "R3"), store.tokens)
+            assertEquals(listOf("Bearer A0"), fixture.server.calls(ME).map { it.authorization })
+        }
+
+    @Test
     fun rejectedWithSameStoredRefreshTokenIssuesNewAnonymousAccount() =
         runTest {
             val fixture = fixture { invalidRefreshToken() }
