@@ -26,9 +26,14 @@
 
 ```bash
 cd server
+export JWT_SECRET=$(openssl rand -base64 32)   # 토큰 서명 키. 32바이트 이상이어야 서버가 뜬다.
 ./gradlew bootRun   # Docker가 떠 있어야 한다. compose의 PostgreSQL 17이 자동으로 뜬다.
-./gradlew build     # 테스트는 Testcontainers로 PostgreSQL을 띄운다.
+./gradlew build     # 테스트는 Testcontainers로 PostgreSQL을 띄운다. 테스트용 키는 따로 들어 있다.
 ```
+
+`JWT_SECRET`이 바뀌면 이미 발급한 액세스 토큰은 무효가 되고, 앱은 리프레시 토큰으로 새로 받는다.
+
+앱은 기본으로 Android 에뮬레이터에서 `http://10.0.2.2:8080`, iOS 시뮬레이터에서 `http://localhost:8080`의 서버를 부른다. Android는 `-Proutinefit.apiBaseUrl=...`, iOS는 xcconfig의 `API_BASE_URL`로 바꾼다.
 
 ### Android
 
