@@ -45,6 +45,7 @@ class ScheduleTest {
         assertEquals(Weekday.MON, Weekday.fromIso(1))
         assertEquals(Weekday.SUN, Weekday.fromIso(7))
         assertFailsWith<IllegalArgumentException> { Weekday.fromIso(8) }
+        assertFailsWith<IllegalArgumentException> { Weekday.fromIso(0) }
     }
 
     @Test
@@ -67,5 +68,10 @@ class ScheduleTest {
     @Test
     fun codecRejectsUnknownType() {
         assertFailsWith<IllegalArgumentException> { ScheduleCodec.decode("times_per_week", "3") }
+    }
+
+    @Test
+    fun codecRejectsEmptyWeekdays() {
+        assertFailsWith<IllegalArgumentException> { ScheduleCodec.decode("weekdays", "") }
     }
 }

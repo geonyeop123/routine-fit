@@ -3,12 +3,17 @@ package com.routinefit.routine.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +28,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.routinefit.routine.SchedulePreset
 import com.routinefit.routine.Weekday
@@ -33,17 +45,23 @@ fun RoutineListScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by model.state.collectAsState()
-    Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = model::openNew) { Text("루틴 추가") }
         if (state.loaded && state.routines.isEmpty()) {
             Text("아직 루틴이 없어요")
         }
         LazyColumn(modifier = Modifier.fillMaxWidth()) {
             items(state.routines, key = { it.id.value }) { routine ->
-                Column(modifier = Modifier.fillMaxWidth().clickable { model.open(routine) }.padding(vertical = 12.dp)) {
-                    Text(routine.name, style = MaterialTheme.typography.titleMedium)
-                    Text(routine.schedule.label, style = MaterialTheme.typography.bodyMedium)
-                }
+                val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    text =
+                        buildAnnotatedString {
+                            append(routine.name)
+                            withStyle(SpanStyle(color = secondary)) { append(" · ${routine.schedule.label}") }
+                        },
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.fillMaxWidth().clickable { model.open(routine) }.padding(vertical = 12.dp),
+                )
             }
         }
     }
@@ -68,6 +86,7 @@ fun RoutineEditSheet(
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -79,6 +98,8 @@ fun RoutineEditSheet(
                 onValueChange = { state.name = it },
                 label = { Text("이름") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 modifier = Modifier.fillMaxWidth(),
             )
             SchedulePicker(
@@ -97,6 +118,7 @@ fun RoutineEditSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SchedulePicker(
     days: Set<Weekday>,
@@ -106,7 +128,7 @@ fun SchedulePicker(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SchedulePreset.entries.forEach { preset ->
                 FilterChip(
                     selected = isSelected(preset),
@@ -115,14 +137,18 @@ fun SchedulePicker(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Weekday.entries.forEach { day ->
                 FilterChip(
                     selected = day in days,
                     onClick = { onToggle(day) },
                     label = { Text(day.label) },
+                    modifier = Modifier.semantics { contentDescription = day.fullLabel },
                 )
             }
+        }
+        if (days.isEmpty()) {
+            Text("요일을 하나 이상 골라 주세요", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
 }

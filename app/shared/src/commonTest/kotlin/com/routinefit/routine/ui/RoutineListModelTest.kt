@@ -149,4 +149,30 @@ class RoutineListModelTest {
             assertNotNull(model.editor)
             assertTrue(repo.deletes.isEmpty())
         }
+
+    @Test
+    fun dismissClosesEditorWithoutWriting() =
+        runTest {
+            val repo = FakeRepository(listOf(existing))
+            val model = model(repo)
+            model.open(existing)
+
+            model.dismiss()
+
+            assertTrue(model.editor == null)
+            assertTrue(repo.creates.isEmpty())
+            assertTrue(repo.updates.isEmpty())
+            assertTrue(repo.deletes.isEmpty())
+        }
+
+    @Test
+    fun requestDeleteOnNewRoutineIsIgnored() =
+        runTest {
+            val model = model(FakeRepository())
+            model.openNew()
+
+            model.requestDelete()
+
+            assertFalse(model.confirmingDelete)
+        }
 }
