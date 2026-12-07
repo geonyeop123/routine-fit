@@ -1,0 +1,4 @@
+# 정상 기대 파일
+com.routinefit.rule.Streak.current | WIDGET | streakDays
+
+com.routinefit.rule.top | NOTIFICATION | nextReminder
