@@ -203,9 +203,9 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 | 항목 | 방식 **(제안)** |
 |---|---|
 | 서버 구성 | Docker Compose: Caddy, Spring Boot, Postgres, 백업 컨테이너. 파일은 `deploy/`에 있다 |
-| 배포 **(확정)** | `main`에 머지(`dev`→`main`)되면 GitHub Actions가 이미지를 만들어 GHCR에 올리고, 서버에 SSH로 들어가 새 이미지를 받아 다시 띄운다. 수동 실행(`workflow_dispatch`)도 되며 급한 수정은 `dev` 같은 브랜치를 골라 배포할 수 있다. `docker compose up --wait`나 공개 주소 헬스 체크(`/actuator/health`, 최대 2분 재시도)가 실패하면 워크플로가 실패한다. 자동 롤백은 없다. 되돌릴 때는 이전 커밋으로 워크플로를 다시 돌린다 |
+| 배포 **(확정)** | `main`에 머지(`dev`→`main`)되면 GitHub Actions가 이미지를 만들어 GHCR에 올리고, 서버에 SSH로 들어가 새 이미지를 받아 다시 띄운다. 수동 실행(`workflow_dispatch`)도 되며 급한 수정은 `dev` 같은 브랜치를 골라 배포할 수 있다. 새 이미지를 받은 뒤 교체 직전에 백업을 한 번 뜨고(실패하면 배포 중단), `docker compose up --wait`로 교체한다. `up`이나 공개 주소 헬스 체크(`/actuator/health`, 최대 2분 재시도)가 실패하면 워크플로가 실패한다. 자동 롤백은 없다. 되돌릴 때는 Actions에서 이전에 성공한 배포 실행을 다시 돌린다(Re-run) |
 | HTTPS | Caddy 자동 인증서. 도메인 하나가 필요하다(연 1~2만 원) |
-| 백업 | 백업 컨테이너가 매일 04:30(Asia/Seoul) `pg_dump` → `rclone`으로 Cloudflare R2(무료 10GB)에 올리고 14일 보관한다. 복구는 `docker compose exec backup restore.sh <파일명\|latest>`. 백업·복원 왕복은 CI에서 시험하고, 실제 서버의 복구는 한 달에 한 번 시험한다 |
+| 백업 | 백업 컨테이너가 매일 04:30(Asia/Seoul) `pg_dump` → `rclone`으로 Cloudflare R2(무료 10GB)에 올리고 14일 보관한다. 배포 직전에도 한 번 뜬다. 복구는 `app`을 멈추고 `docker compose exec backup restore.sh <파일명\|latest>`(DB를 지우고 다시 만든다). 백업·복원 왕복은 CI에서 시험하고, 실제 서버의 복구는 한 달에 한 번 시험한다 |
 | 오류 추적 | Sentry 무료 플랜 (앱 크래시, 서버 예외) |
 | 살아 있는지 | 무료 업타임 체크(5분 간격) |
 | 앱 배포 | iOS는 TestFlight → App Store, Android는 Play Console 비공개 테스트 |
