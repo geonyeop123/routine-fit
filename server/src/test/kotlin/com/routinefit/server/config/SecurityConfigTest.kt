@@ -1,7 +1,6 @@
 package com.routinefit.server.config
 
 import com.routinefit.server.support.IntegrationTest
-import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpStatus
@@ -33,7 +32,7 @@ class SecurityConfigTest(
 
     @Test
     fun `공개 경로의 오류 응답은 401로 바뀌지 않는다`() {
-        // 컨트롤러가 생기기 전에는 404, 생긴 뒤에는 400이다. 어느 쪽이든 /error 전달을 거치므로 401이면 안 된다
+        // 토큰 없이 부른 공개 경로의 요청 오류는 인증 실패(401)가 아니라 400이어야 한다
         client
             .post()
             .uri("/auth/refresh")
@@ -41,6 +40,19 @@ class SecurityConfigTest(
             .body("{")
             .exchange()
             .expectStatus()
-            .value { status -> assertThat(status).isNotEqualTo(HttpStatus.UNAUTHORIZED.value()) }
+            .isBadRequest()
+    }
+
+    @Test
+    fun `공개 경로에서 sendError로 넘어간 오류도 401로 바뀌지 않는다`() {
+        // 지원하지 않는 Content-Type(415)은 컨트롤러 advice가 아니라 /error 전달로 응답한다. 그 전달이 막히면 401이 된다
+        client
+            .post()
+            .uri("/auth/refresh")
+            .contentType(MediaType.TEXT_PLAIN)
+            .body("token")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
     }
 }
