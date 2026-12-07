@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -82,5 +83,14 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
+    }
+}
+
+// 키체인은 부팅된 시뮬레이터에서만 동작한다. 기본 실행(--standalone)에서는 키체인 테스트가 실패한다.
+// 부팅한 기기의 UDID를 -Proutinefit.iosTestDevice=<UDID>로 넘기면 그 기기에서 돈다(CI ios job).
+providers.gradleProperty("routinefit.iosTestDevice").orNull?.let { udid ->
+    tasks.withType<KotlinNativeSimulatorTest>().configureEach {
+        standalone.set(false)
+        device.set(udid)
     }
 }

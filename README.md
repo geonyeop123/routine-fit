@@ -50,6 +50,8 @@ Android SDK 경로는 `ANDROID_HOME` 환경 변수나 `app/local.properties`의 
 
 macOS에서 Xcode로 `app/iosApp/iosApp.xcodeproj`를 열고 실행한다. 빌드 단계에서 `./gradlew :shared:embedAndSignAppleFrameworkForXcode`가 자동으로 호출된다.
 
+iOS 테스트는 키체인 때문에 부팅된 시뮬레이터에서 돌린다. `xcrun simctl boot <UDID>`로 시뮬레이터를 켠 뒤 `./gradlew :shared:iosSimulatorArm64Test -Proutinefit.iosTestDevice=<UDID>`를 실행한다.
+
 실제 iPhone에서 실행하려면 `app/iosApp/Configuration/Config.local.xcconfig.example`을 같은 폴더의 `Config.local.xcconfig`로 복사하고 `TEAM_ID`에 Apple 개발자 팀 ID를 넣는다. `Config.local.xcconfig`는 git이 무시하므로 개인 팀 ID가 커밋되지 않는다.
 
 ## 문서
