@@ -30,3 +30,36 @@ class Holder {
 internal class HiddenHolder {
     fun hiddenMember() = 1
 }
+
+class OverrideHolder {
+    override fun toString() = "x"
+
+    override fun equals(other: Any?) = other === this
+
+    override fun hashCode() = 1
+}
+
+object Singleton {
+    fun objectMissing() = 1
+
+    @Realtime(reason = RealtimeReason.WIDGET, confirmedBy = "x")
+    fun objectOk() = 1
+}
+
+class WithCompanionFns {
+    companion object {
+        fun companionMissing() = 1
+    }
+
+    class Nested {
+        fun nestedMissing() = 1
+    }
+
+    protected fun protectedIgnored() = 1
+}
+
+@com.routinefit.rule.Realtime(reason = RealtimeReason.WIDGET, confirmedBy = "")
+fun qualifiedBlank() = 1
+
+@com.routinefit.rule.Realtime(reason = RealtimeReason.WIDGET, confirmedBy = "x")
+fun qualifiedOk() = 1

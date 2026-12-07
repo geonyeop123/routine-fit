@@ -7,3 +7,6 @@ class Streak {
 
 @Realtime(RealtimeReason.NOTIFICATION, "nextReminder")
 fun top() = 1
+
+@com.routinefit.rule.Realtime(RealtimeReason.CHECK_FEEDBACK, "checkState")
+fun qualified() = 1

@@ -3,11 +3,8 @@ package com.routinefit.architecture
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoAnnotationDeclaration
 import com.lemonappdev.konsist.api.declaration.KoBaseDeclaration
-import com.lemonappdev.konsist.api.declaration.KoClassDeclaration
-import com.lemonappdev.konsist.api.declaration.KoCompanionObjectDeclaration
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.declaration.KoFunctionDeclaration
-import com.lemonappdev.konsist.api.declaration.KoObjectDeclaration
 import com.lemonappdev.konsist.api.provider.modifier.KoVisibilityModifierProvider
 import java.io.File
 
@@ -17,11 +14,13 @@ private val ALLOWED_RULE_IMPORTS = listOf("kotlin.", "kotlinx.datetime.", RULE_P
 private val FORBIDDEN_DATE_MEMBERS =
     setOf("plus", "minus", "daysUntil", "monthsUntil", "yearsUntil", "until", "periodUntil", "DatePeriod", "DateTimePeriod", "DateTimeUnit")
 
+private val CLOCK_TYPES = setOf("kotlin.time.Clock", "kotlinx.datetime.Clock")
+
 private fun KoFileDeclaration.packageName(): String = packagee?.name.orEmpty()
 
 private fun KoFileDeclaration.inPackage(name: String): Boolean = packageName() == name || packageName().startsWith("$name.")
 
-private fun KoFileDeclaration.location(): String = path.replace('\\', '/').substringAfter("/src/").substringAfter("/fixtures/")
+private fun KoFileDeclaration.location(): String = File(path).relativeTo(appRoot).path.replace('\\', '/')
 
 private fun fail(
     title: String,
@@ -48,36 +47,49 @@ fun ruleImportsAllowlist(scope: KoScope) {
     }
 }
 
-private fun KoBaseDeclaration.isConfigContainer(): Boolean = this is KoObjectDeclaration || this is KoCompanionObjectDeclaration
-
 fun ruleHasNoThresholdProperties(scope: KoScope) {
     val violations =
         scope.ruleFiles().flatMap { file ->
             file
                 .properties(includeNested = true)
-                .filter { property ->
-                    val container = property.containingDeclaration
-                    container is KoFileDeclaration || container.isConfigContainer() == true
-                }.map { "${file.location()}: 프로퍼티 ${it.name}" }
+                .filterNot { it.isConstructorDefined }
+                .map { "${file.location()}: 프로퍼티 ${it.name}" }
         }
     if (violations.isNotEmpty()) {
         fail(
-            "rule 패키지에는 최상위·object·companion object 프로퍼티(기준값)를 둘 수 없습니다.",
+            "rule 패키지에는 주 생성자 밖의 프로퍼티(최상위·object·companion·클래스 본문)를 둘 수 없습니다.",
             violations,
-            "기준값은 인자로 받으세요. 서버가 내려주는 설정값을 그대로 전달하면 됩니다.",
+            "기준값은 인자로 받으세요. 서버가 내려주는 설정값을 그대로 전달하면 됩니다. 계산은 함수로 두세요.",
         )
     }
 }
 
+private const val DATETIME = "kotlinx.datetime."
+private val FORBIDDEN_FQ_TYPES = Regex("""kotlinx\.datetime\.(DatePeriod|DateTimePeriod|DateTimeUnit)\b""")
+
 fun dateArithmeticOnlyInRule(scope: KoScope) {
     val violations =
         scope.files.filterNot { it.inPackage(RULE_PACKAGE) }.flatMap { file ->
-            file.imports
-                .filter {
-                    val name = it.name.removeSuffix(".*")
-                    (it.isWildcard && name == "kotlinx.datetime") ||
-                        (name.startsWith("kotlinx.datetime.") && name.removePrefix("kotlinx.datetime.") in FORBIDDEN_DATE_MEMBERS)
-                }.map { "${file.location()}: import ${it.name.removeSuffix(".*")}${if (it.isWildcard) ".*" else ""}" }
+            val imports =
+                file.imports
+                    .filter {
+                        val name = it.name.removeSuffix(".*")
+                        (it.isWildcard && name == "kotlinx.datetime") ||
+                            (name.startsWith(DATETIME) && name.removePrefix(DATETIME).substringBefore('.') in FORBIDDEN_DATE_MEMBERS)
+                    }.map { "${file.location()}: import ${it.name.removeSuffix(".*")}${if (it.isWildcard) ".*" else ""}" }
+            val body =
+                file.text
+                    .lines()
+                    .filterNot { it.trimStart().startsWith("import ") }
+                    .joinToString("\n")
+            val qualified =
+                FORBIDDEN_FQ_TYPES
+                    .findAll(body)
+                    .map { it.value }
+                    .distinct()
+                    .map { "${file.location()}: 완전한 이름 사용 $it" }
+                    .toList()
+            imports + qualified
         }
     if (violations.isNotEmpty()) {
         fail(
@@ -103,11 +115,18 @@ fun noJavaTime(scope: KoScope) {
 }
 
 fun systemClockOnlyInRoot(scope: KoScope) {
-    val violations =
-        scope.files
-            .filterNot { it.inPackage(ROOT_PACKAGE) }
+    val outside = scope.files.filterNot { it.inPackage(ROOT_PACKAGE) }
+    val direct =
+        outside
             .filter { it.text.contains("Clock.System") || it.text.contains("currentTimeMillis") }
             .map { "${it.location()}: Clock.System 또는 currentTimeMillis 사용" }
+    val aliased =
+        outside.flatMap { file ->
+            file.imports
+                .filter { it.alias != null && it.name in CLOCK_TYPES }
+                .map { "${file.location()}: Clock 별칭 import ${it.name} as ${it.alias}" }
+        }
+    val violations = direct + aliased
     if (violations.isNotEmpty()) {
         fail(
             "시스템 시계는 com.routinefit.root 패키지에서만 읽을 수 있습니다.",
@@ -155,11 +174,15 @@ private fun KoAnnotationDeclaration.argument(
     return arg?.value?.trim()?.removeSurrounding("\"")
 }
 
-private fun KoFunctionDeclaration.realtime(): KoAnnotationDeclaration? = annotations.firstOrNull { it.name == "Realtime" }
+private fun KoFunctionDeclaration.realtime(): KoAnnotationDeclaration? =
+    annotations.firstOrNull {
+        it.name.substringAfterLast('.') ==
+            "Realtime"
+    }
 
 fun ruleRealtimeFunctionsAnnotated(scope: KoScope) {
     val violations =
-        scope.ruleFunctions().filter { it.isPubliclyVisible() }.mapNotNull { function ->
+        scope.ruleFunctions().filter { it.isPubliclyVisible() && !it.hasOverrideModifier }.mapNotNull { function ->
             val realtime = function.realtime()
             val where = "${function.containingFile.location()}: ${function.qualifiedName()}"
             when {
@@ -177,25 +200,31 @@ fun ruleRealtimeFunctionsAnnotated(scope: KoScope) {
     }
 }
 
-private val EXPECTED_REASONS = listOf("WIDGET", "NOTIFICATION", "CHECK_FEEDBACK")
+private val EXPECTED_REASONS = setOf("WIDGET", "NOTIFICATION", "CHECK_FEEDBACK")
 
 fun realtimeReasonConstantsFixed(scope: KoScope) {
-    val violations =
+    val enums =
         scope
             .classes(includeNested = true, includeLocal = false)
             .filter { it.name == "RealtimeReason" && it.hasEnumModifier }
-            .filter { enumConstantNames(it) != EXPECTED_REASONS }
-            .map { "${it.containingFile.location()}: ${enumConstantNames(it).joinToString(", ")}" }
-    if (violations.isNotEmpty()) {
+    val guide = "새 실시간 이유가 필요하면 먼저 설계를 합의하고, 이 규칙과 문서를 함께 바꾸세요."
+    if (enums.size != 1) {
+        fail(
+            "RealtimeReason enum은 범위 안에 정확히 하나여야 합니다(찾은 수: ${enums.size}).",
+            enums.map { it.containingFile.location() },
+            guide,
+        )
+    }
+    val enum = enums.single()
+    val names = enum.enumConstants.map { it.name }
+    if (names.toSet() != EXPECTED_REASONS || names.size != EXPECTED_REASONS.size) {
         fail(
             "RealtimeReason 상수는 ${EXPECTED_REASONS.joinToString(", ")} 세 개로 고정입니다.",
-            violations,
-            "새 실시간 이유가 필요하면 먼저 설계를 합의하고, 이 규칙과 문서를 함께 바꾸세요.",
+            listOf("${enum.containingFile.location()}: ${names.joinToString(", ")}"),
+            guide,
         )
     }
 }
-
-private fun enumConstantNames(declaration: KoClassDeclaration): List<String> = declaration.enumConstants.map { it.name }
 
 // ---- 래칫 ----
 

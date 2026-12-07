@@ -2,3 +2,4 @@
 com.routinefit.rule.Streak.current | WIDGET | streakDays
 
 com.routinefit.rule.top | NOTIFICATION | nextReminder
+com.routinefit.rule.qualified | CHECK_FEEDBACK | checkState

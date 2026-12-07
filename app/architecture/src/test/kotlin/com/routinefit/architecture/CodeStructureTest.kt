@@ -38,6 +38,9 @@ class CodeStructureTest {
                     "COMPANION_LIMIT",
                     "기준값은 인자로",
                     "서버가 내려주는 설정값",
+                    "BadClassBody.kt",
+                    "bodyLimit",
+                    "brokenGetter",
                 ),
             absent = listOf("allowedCtorProperty"),
         ) { ruleHasNoThresholdProperties(fixtureScope("thresholds")) }
@@ -54,6 +57,13 @@ class CodeStructureTest {
                     "kotlinx.datetime.*",
                     "서버 값",
                     "@Realtime",
+                    "BadNestedImport.kt",
+                    "kotlinx.datetime.DateTimeUnit.Companion.DAY",
+                    "kotlinx.datetime.DateTimeUnit.DayBased",
+                    "kotlinx.datetime.minus",
+                    "BadQualified.kt",
+                    "kotlinx.datetime.DatePeriod",
+                    "kotlinx.datetime.DateTimeUnit",
                 ),
             absent = listOf("kotlinx.datetime.LocalDate"),
         ) { dateArithmeticOnlyInRule(fixtureScope("datearith")) }
@@ -67,7 +77,15 @@ class CodeStructureTest {
     @Test
     fun `root 밖의 시스템 시계 사용을 잡는다`() =
         assertRuleFails(
-            expected = listOf("BadClock.kt", "Clock.System", "currentTimeMillis", "시계는 인자로"),
+            expected =
+                listOf(
+                    "BadClock.kt",
+                    "Clock.System",
+                    "currentTimeMillis",
+                    "시계는 인자로",
+                    "BadClockAlias.kt",
+                    "kotlin.time.Clock as SystemTimeSource",
+                ),
             absent = listOf("AllowedClock.kt"),
         ) { systemClockOnlyInRoot(fixtureScope("clock")) }
 }

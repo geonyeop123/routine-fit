@@ -11,16 +11,20 @@ val appRoot: File by lazy {
         ?: error("settings.gradle.kts를 찾지 못했습니다. app 디렉터리 아래에서 실행하세요.")
 }
 
-private val productionDirs =
-    listOf(
-        "shared/src/commonMain",
-        "shared/src/androidMain",
-        "shared/src/iosMain",
-        "androidApp/src/main",
-    )
+private val productionModules = listOf("shared", "androidApp")
 
-/** 운영 소스(테스트 소스 세트 제외). 없는 디렉터리는 건너뛴다. */
-fun productionScope(): KoScope = productionDirs.filter { File(appRoot, it).isDirectory }.map(::scopeOf).reduce(KoScope::plus)
+/** 소스 세트 디렉터리 중 main 또는 이름이 Main으로 끝나는 것(commonMain, androidMain, iosMain 등). 테스트 소스 세트는 Test로 끝나 걸리지 않는다. */
+private fun productionDirs(): List<String> =
+    productionModules.flatMap { module ->
+        File(appRoot, "$module/src")
+            .listFiles { dir -> dir.isDirectory && (dir.name == "main" || dir.name.endsWith("Main")) }
+            .orEmpty()
+            .map { it.relativeTo(appRoot).path.replace('\\', '/') }
+            .sorted()
+    }
+
+/** 운영 소스(테스트 소스 세트 제외). */
+fun productionScope(): KoScope = productionDirs().map(::scopeOf).reduce(KoScope::plus)
 
 /** 규칙 위반 표본 소스. 컴파일하지 않고 Konsist만 읽는다. */
 fun fixtureScope(name: String): KoScope = scopeOf("architecture/fixtures/$name")
@@ -29,5 +33,5 @@ fun realtimeRulesFile(): File = File(appRoot, "architecture/realtime-rules.txt")
 
 fun fixtureFile(path: String): File = File(appRoot, "architecture/fixtures/$path")
 
-// Konsist는 상대 경로를 Gradle 루트 기준으로 해석한다
+// Konsist는 상대 경로를 Gradle 루트(appRoot) 기준으로 해석한다
 private fun scopeOf(relativePath: String): KoScope = Konsist.scopeFromDirectory(relativePath)

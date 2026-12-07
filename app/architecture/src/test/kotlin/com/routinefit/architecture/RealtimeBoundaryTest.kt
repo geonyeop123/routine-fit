@@ -17,6 +17,10 @@ class RealtimeBoundaryTest {
                     "blankConfirmedBy",
                     "blankPositional",
                     "Holder.memberMissing",
+                    "Singleton.objectMissing",
+                    "WithCompanionFns.Companion.companionMissing",
+                    "WithCompanionFns.Nested.nestedMissing",
+                    "qualifiedBlank",
                 ),
             absent =
                 listOf(
@@ -27,6 +31,12 @@ class RealtimeBoundaryTest {
                     "memberOk",
                     "memberPrivate",
                     "hiddenMember",
+                    "toString",
+                    "equals",
+                    "hashCode",
+                    "objectOk",
+                    "protectedIgnored",
+                    "qualifiedOk",
                 ),
         ) { ruleRealtimeFunctionsAnnotated(fixtureScope("realtime")) }
 
@@ -38,4 +48,10 @@ class RealtimeBoundaryTest {
         assertRuleFails(
             expected = listOf("ExtraReason.kt", "BACKGROUND_SYNC", "WIDGET, NOTIFICATION, CHECK_FEEDBACK"),
         ) { realtimeReasonConstantsFixed(fixtureScope("realtimeenum")) }
+
+    @Test
+    fun `RealtimeReason enum이 범위에 없으면 잡는다`() =
+        assertRuleFails(
+            expected = listOf("정확히 하나", "찾은 수: 0"),
+        ) { realtimeReasonConstantsFixed(fixtureScope("empty")) }
 }
