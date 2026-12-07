@@ -13,16 +13,22 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 @Testcontainers
-class HealthEndpointTest(@Autowired private val client: RestTestClient) {
-
+class HealthEndpointTest(
+    @Autowired private val client: RestTestClient,
+) {
     @Test
     fun `health reports UP with database`() {
-        client.get().uri("/actuator/health")
+        client
+            .get()
+            .uri("/actuator/health")
             .exchange()
-            .expectStatus().isOk()
+            .expectStatus()
+            .isOk()
             .expectBody()
-            .jsonPath("$.status").isEqualTo("UP")
-            .jsonPath("$.components.db.status").isEqualTo("UP")
+            .jsonPath("$.status")
+            .isEqualTo("UP")
+            .jsonPath("$.components.db.status")
+            .isEqualTo("UP")
     }
 
     companion object {

@@ -1,0 +1,2 @@
+# 목록에서 Streak.current 가 빠진 기대 파일
+com.routinefit.rule.top | NOTIFICATION | nextReminder

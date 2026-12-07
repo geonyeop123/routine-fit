@@ -9,7 +9,7 @@
 | `app/` | Kotlin Multiplatform + Compose Multiplatform 모바일 앱 (`shared`, `androidApp`, `iosApp`) |
 | `server/` | Spring Boot 4 + Kotlin 서버 (JDK 21, PostgreSQL) |
 | `web/` | 개인정보처리방침·이용약관 등 정적 페이지 |
-| `docs/` | 아키텍처 문서와 작업별 설계·기록(`docs/work/`) |
+| `docs/` | 아키텍처 문서 |
 
 `app/`과 `server/`는 서로 독립된 Gradle 빌드이며 각자 Gradle Wrapper를 가진다.
 

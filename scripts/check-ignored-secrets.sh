@@ -3,7 +3,12 @@
 # 무시되지 않는 경로를 한 줄씩 출력하고, 하나라도 있으면 exit 1.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+# 첫 인자로 저장소 경로를 받는다. 없으면 현재 저장소의 최상위 경로를 쓴다.
+if [ "$#" -ge 1 ]; then
+  cd "$1"
+else
+  cd "$(git rev-parse --show-toplevel)"
+fi
 
 samples=(
   ".env"
