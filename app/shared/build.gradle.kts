@@ -23,6 +23,14 @@ kotlin {
         }
     }
 
+    // 키체인 테스트는 entitlement가 있어야 시뮬레이터에서 돈다(-34018). 테스트 실행 파일에만 넣는다
+    iosSimulatorArm64().binaries.getTest("DEBUG").linkerOpts(
+        "-sectcreate",
+        "__TEXT",
+        "__entitlements",
+        file("ios-test.entitlements").absolutePath,
+    )
+
     androidLibrary {
         namespace = "com.routinefit.shared"
         compileSdk {
