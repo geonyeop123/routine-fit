@@ -112,6 +112,10 @@ jobs:
       - name: 공유 프레임워크 링크
         working-directory: app
         run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+      # iosTest(키체인 저장소 등)는 macOS 시뮬레이터에서만 돈다
+      - name: iOS 시뮬레이터 테스트
+        working-directory: app
+        run: ./gradlew :shared:iosSimulatorArm64Test
       # 공유 scheme이 저장소에 없어 target으로 빌드한다. Config.local.xcconfig는 없어도 된다.
       - name: iOS 시뮬레이터 빌드
         working-directory: app
