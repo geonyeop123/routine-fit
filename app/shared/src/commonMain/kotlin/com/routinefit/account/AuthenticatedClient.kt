@@ -1,6 +1,7 @@
 package com.routinefit.account
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BearerTokens
@@ -18,14 +19,17 @@ import kotlinx.serialization.json.Json
  * 다음 요청은 [store]를 다시 읽는다.
  *
  * 경로는 [baseUrl] 기준 상대 경로로 준다(예: `client.get("accounts/me")`).
+ * 시간 초과 같은 플러그인은 [configure]로 더한다.
  */
 fun createAuthenticatedClient(
     engine: HttpClientEngine,
     baseUrl: String,
     store: TokenStore,
     session: AccountSession,
+    configure: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient =
     HttpClient(engine) {
+        configure()
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
         }
