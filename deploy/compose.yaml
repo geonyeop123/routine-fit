@@ -1,6 +1,12 @@
 # 루틴핏 서버 스택: Caddy(HTTPS 종단) → app → postgres, 그리고 DB 백업 컨테이너.
+name: routinefit
+
+x-logging: &logging
+  driver: local
+
 services:
   caddy:
+    logging: *logging
     image: caddy:2.11-alpine
     restart: unless-stopped
     ports:
@@ -10,7 +16,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN을 .env에 설정해야 한다}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -18,6 +24,7 @@ services:
         condition: service_healthy
 
   app:
+    logging: *logging
     image: ${SERVER_IMAGE:?SERVER_IMAGE를 .env에 설정해야 한다}
     restart: unless-stopped
     environment:
@@ -25,17 +32,19 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/routinefit
       SPRING_DATASOURCE_USERNAME: routinefit
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD를 .env에 설정해야 한다}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET를 .env에 설정해야 한다}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 60s
+      start_period: 120s
     depends_on:
       postgres:
         condition: service_healthy
 
   postgres:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -51,6 +60,7 @@ services:
       retries: 10
 
   backup:
+    logging: *logging
     build: ./backup
     restart: unless-stopped
     environment:
@@ -66,6 +76,8 @@ services:
       RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${RCLONE_CONFIG_R2_ACCESS_KEY_ID:-}
       RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${RCLONE_CONFIG_R2_SECRET_ACCESS_KEY:-}
       RCLONE_CONFIG_R2_ENDPOINT: ${RCLONE_CONFIG_R2_ENDPOINT:-}
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+      RCLONE_CONFIG_R2_REGION: auto
     depends_on:
       postgres:
         condition: service_healthy

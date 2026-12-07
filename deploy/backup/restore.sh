@@ -20,5 +20,6 @@ file="/tmp/$name"
 trap 'rm -f "$file"' EXIT
 
 rclone copyto "$BACKUP_REMOTE/$name" "$file"
-pg_restore --clean --if-exists --no-owner -d "$PGDATABASE" "$file"
+# DB를 지우고 다시 만든다. 연결된 세션이 있으면 DROP DATABASE가 거부되니 app을 먼저 멈춘다.
+pg_restore --clean --if-exists --create --exit-on-error --no-owner -d postgres "$file"
 echo "복원 완료: $name"

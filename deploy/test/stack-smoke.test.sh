@@ -13,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() { echo "실패: $1"; exit 1; }
+fail() { echo "실패: $1"; "${dc[@]}" logs --tail 100 >&2 || true; exit 1; }
 
 free_port() { python3 -c "import socket; s=socket.socket(); s.bind(('',0)); print(s.getsockname()[1])"; }
 http_port="$(free_port)"
@@ -25,6 +25,7 @@ cat > "$tmp/.env" <<ENV
 DOMAIN=localhost
 SERVER_IMAGE=routinefit-server:smoke
 POSTGRES_PASSWORD=test-password
+JWT_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 HTTP_PORT=$http_port
 HTTPS_PORT=$https_port
 BACKUP_REMOTE=/tmp/none

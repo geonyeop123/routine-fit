@@ -14,13 +14,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() { echo "실패: $1"; exit 1; }
+fail() { echo "실패: $1"; "${dc[@]}" logs --tail 100 >&2 || true; exit 1; }
 
 mkdir "$tmp/backups"
 cat > "$tmp/.env" <<ENV
 DOMAIN=localhost
 SERVER_IMAGE=routinefit-server:unused
 POSTGRES_PASSWORD=test-password
+JWT_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 BACKUP_REMOTE=/backups
 ENV
 cat > "$tmp/override.yaml" <<YAML
@@ -42,9 +43,11 @@ psql_q "create table t(id int); insert into t values (1),(2),(3)" >/dev/null
 
 # 복원
 psql_q "delete from t" >/dev/null
+psql_q "create table t_after_backup(id int)" >/dev/null
 [ "$(psql_q 'select count(*) from t')" = "0" ] || fail "행 삭제 준비 실패"
 "${dc[@]}" exec -T backup /usr/local/bin/restore.sh latest >/dev/null 2>&1 || fail "restore.sh 실패"
 [ "$(psql_q 'select count(*) from t')" = "3" ] || fail "복원 뒤 행이 3개여야 한다"
+[ "$(psql_q "select to_regclass('t_after_backup') is null")" = "t" ] || fail "백업 뒤 만든 테이블이 복원 뒤에도 남아 있다"
 
 # 보관 기간: 15일 지난 파일만 지운다
 old="$(date -d '15 days ago' '+%Y-%m-%d %H:%M:%S')"
