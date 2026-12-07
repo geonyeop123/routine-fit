@@ -68,8 +68,8 @@ tasks.test {
 tasks.check { dependsOn(architectureTest) }
 
 spotless {
-    kotlin { ktlint("1.8.0") }
-    kotlinGradle { ktlint("1.8.0") }
+    kotlin { ktlint(libs.versions.ktlint.get()) }
+    kotlinGradle { ktlint(libs.versions.ktlint.get()) }
 }
 
 tasks.register("lint") {

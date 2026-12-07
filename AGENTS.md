@@ -12,6 +12,8 @@
 bash scripts/test/run-all.sh
 ```
 
+앱 `lint`는 Android Lint(AGP 기본 lint 태스크)도 함께 돌린다.
+
 ## 판정 경계
 
 - 판정(스트릭 최종값, 놓친 날, 간소화 제안, 황금티켓, 추천)은 서버가 한다.

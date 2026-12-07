@@ -12,7 +12,7 @@ spotless {
     kotlinGradle {
         target("**/*.gradle.kts")
         targetExclude("**/build/**")
-        ktlint("1.8.0")
+        ktlint(libs.versions.ktlint.get())
     }
 }
 
@@ -22,7 +22,7 @@ subprojects {
     extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         kotlin {
             target("src/**/*.kt")
-            ktlint("1.8.0")
+            ktlint(libs.versions.ktlint.get())
         }
     }
 }

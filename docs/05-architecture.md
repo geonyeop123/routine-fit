@@ -117,7 +117,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 
 패키지는 기능별로 나눈다(`account`, `sync`, `event`). 멀티 모듈은 쓰지 않는다. **(제안)**
 
-기능 안의 계층은 `web → application → domain ← persistence`다. 저장소 인터페이스는 `domain`에 두고 `persistence`가 구현한다. `domain`은 Spring·JDBC·Jackson·JPA에 의존하지 않는다. 다른 기능은 `application`으로만 부른다. **(제안)**
+기능 안의 계층은 `web → application → domain ← persistence`다. 저장소 인터페이스는 `domain`에 두고 `persistence`가 구현한다. `domain`은 Spring·JDBC·Jackson·JPA에 의존하지 않는다. 다른 기능은 `application`으로만 부른다. **(확정)**
 
 서버의 이 규칙은 ArchUnit이, 앱의 판정 경계는 Konsist가 검사한다. 규칙을 바꾸면 검사 코드와 이 문서를 같은 PR에서 고친다(`CONTRIBUTING.md` 코드 규칙).
 

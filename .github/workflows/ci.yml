@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -39,6 +39,7 @@ jobs:
             while IFS= read -r f; do
               case "$f" in
                 .github/*) server=true; app=true; scripts=true ;;
+                .editorconfig) server=true; app=true ;;
                 server/*) server=true ;;
                 app/*) app=true ;;
                 scripts/*|.gitignore) scripts=true ;;
@@ -101,12 +102,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: 최신 안정 Xcode 선택
-        run: |
-          latest="$(ls -d /Applications/Xcode_[0-9]*.app | grep -v -i -E 'beta|rc|rc[0-9]' | sort -V | tail -n 1)"
-          echo "선택: $latest"
-          sudo xcode-select -s "$latest/Contents/Developer"
-          xcodebuild -version
+      - name: Xcode 버전 출력
+        run: xcodebuild -version
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -121,7 +118,7 @@ jobs:
         run: |
           xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp \
             -configuration Debug -sdk iphonesimulator \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build
 
   scripts:
     needs: changes

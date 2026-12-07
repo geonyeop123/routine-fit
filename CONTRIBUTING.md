@@ -78,12 +78,14 @@
 bash scripts/test/run-all.sh      # 스크립트 자체 테스트
 ```
 
+`./app/gradlew -p app lint`는 Android Lint(AGP 기본 lint 태스크)도 함께 돌린다.
+
 테스트는 `./server/gradlew -p server test`, `./app/gradlew -p app :shared:testAndroidHostTest`로 돌린다.
 
 | 검사 | 어디서 | 막는 것 |
 |---|---|---|
 | Spotless + ktlint | 서버, 앱 전 모듈 | 코드 서식 위반 |
-| 컴파일 경고 | 서버, 앱(Android) | 경고가 하나라도 있으면 실패(warnings as errors) |
+| 컴파일 경고 | 서버, 앱(Android) | 경고가 하나라도 있으면 실패(warnings as errors). iOS 타깃은 CI의 `ios` job에서 컴파일한다 |
 | ArchUnit `architectureTest` | `server/src/test/kotlin/com/routinefit/server/architecture/` | 계층 방향 `web → application → domain ← persistence`, `domain`의 Spring·JDBC·Jackson·JPA 의존, 다른 기능의 `application` 밖 접근, `config` 밖의 시스템 시간 사용(`Clock`을 주입하고 `now(clock)`만 쓴다), 필드 주입, stdout·stderr·`printStackTrace` |
 | Konsist `:architecture:test` | `app/architecture/` | 아래 앱 규칙 |
 | `scripts/test/run-all.sh` | `scripts/` | `check-ignored-secrets.sh`, `check-pr-title.sh`의 자체 테스트 |
@@ -97,7 +99,7 @@ bash scripts/test/run-all.sh      # 스크립트 자체 테스트
 - `java.time`은 쓰지 않는다.
 - `Clock.System`과 `currentTimeMillis`는 `com.routinefit.root`에서만 쓴다.
 - `rule`의 공개 함수(override 제외)에는 `@Realtime(reason, confirmedBy)`를 붙인다. `reason`은 `WIDGET`, `NOTIFICATION`, `CHECK_FEEDBACK` 중 하나다.
-- `app/architecture/realtime-rules.txt`는 `@Realtime` 목록과 같아야 한다. 다르면 실패 메시지에 새 내용이 나오니 그대로 반영한다.
+- `app/architecture/realtime-rules.txt`는 `@Realtime` 목록과 같아야 한다. 다르면 실패 메시지에 새 내용이 나온다. 실시간 이유가 맞는지 확인한 뒤 반영한다.
 
 모든 규칙에는 위반 예제와, 그 예제를 잡아내는 테스트가 있다.
 
