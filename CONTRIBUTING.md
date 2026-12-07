@@ -1,12 +1,12 @@
 # 기여 가이드
 
-이 저장소의 브랜치, 커밋, PR, 비밀값 규칙을 적는다.
+이 저장소의 브랜치, 커밋, PR, 비밀값, 코드 규칙을 적는다.
 
 ## 1. 브랜치 전략
 
 | 브랜치 | 역할 | 들어오는 방법 |
 |---|---|---|
-| `dev` (기본) | 통합. CI 통과 상태 유지(CI는 #1 이후) | 작업 브랜치의 PR을 **squash 머지** |
+| `dev` (기본) | 통합. CI 통과 상태 유지 | 작업 브랜치의 PR을 **squash 머지** |
 | `main` | 출시·배포 기준. 머지되면 서버 배포(배포 작업 이후) | `dev` → `main` PR을 **merge commit**으로 머지 |
 | `{type}/issue-{N}-{주제}` | 작업 하나 | `dev`에서 만들고, 머지 뒤 원격에서 자동 삭제 |
 
@@ -14,7 +14,7 @@
 
 - 브랜치별 머지 방식은 ruleset으로 강제한다. `dev`는 squash만, `main`은 merge commit만 받는다. rebase 머지는 끈다. 머지된 브랜치는 자동 삭제한다.
 - `dev`·`main`은 PR로만 바꾼다. 강제 push와 삭제는 막는다. 우회 권한(bypass)은 아무에게도 주지 않아 소유자도 직접 push할 수 없다. 급할 때는 ruleset을 잠시 끄고 바로 다시 켠다.
-- 필요한 승인 수는 0이다. 혼자 개발하므로 작성자가 직접 머지한다. CI 필수 검사는 #1에서 이 ruleset에 더한다.
+- 필요한 승인 수는 0이다. 혼자 개발하므로 작성자가 직접 머지한다. `dev`·`main`은 필수 검사 `ci-result`와 `pr-title`을 통과해야 머지된다(코드 규칙 절).
 
 ## 2. 커밋 규칙
 
@@ -47,7 +47,7 @@
 - 작업 브랜치에서 `dev`로 PR을 만들고 **squash 머지**한다. 제목은 `{type}: {한글 제목}`이다(이슈 번호 없이).
 - 본문 첫 줄에 `Closes #N`을 적어 이슈를 닫는다.
 - 이슈·PR·마일스톤에는 출시 일정(날짜)을 적지 않는다. 일정은 기획 저장소에서 관리한다.
-- `.github/pull_request_template.md`의 항목(개발자 이해문서, 왜, 변경 내용, 테스트 계획)을 채운다.
+- `.github/pull_request_template.md`의 항목(요약, 왜, 변경 내용, 테스트 계획)을 채운다.
 - 출시할 때는 `dev` → `main` PR을 만들고 **merge commit**으로 머지한다.
 
 ## 4. 비밀값 관리
@@ -65,3 +65,43 @@
 - 무시 규칙이 빠지지 않았는지 `bash scripts/check-ignored-secrets.sh`로 검사한다. 하나라도 무시되지 않으면 그 경로를 출력하고 exit 1로 끝난다.
 - 저장소에서 secret scanning과 push protection을 켰다. 다만 GitHub가 막는 것은 알려진 제공자의 토큰 형식(AWS, GitHub 토큰 등)뿐이다. DB 비밀번호, JWT 키, 카카오 키 같은 값은 걸러지지 않으므로 무시 규칙과 리뷰로 막는다.
 - Dependabot 취약점 알림과 비공개 취약점 신고를 켰다.
+
+## 코드 규칙
+
+같은 지적이 두 번 나오면 문서가 아니라 검사(lint·구조 테스트)로 만든다. 기존 코드를 한꺼번에 고치지 않고 새 위반부터 막는다.
+
+로컬 명령은 다음과 같다.
+
+```bash
+./server/gradlew -p server lint   # 서버
+./app/gradlew -p app lint         # 앱
+bash scripts/test/run-all.sh      # 스크립트 자체 테스트
+```
+
+테스트는 `./server/gradlew -p server test`, `./app/gradlew -p app :shared:testAndroidHostTest`로 돌린다.
+
+| 검사 | 어디서 | 막는 것 |
+|---|---|---|
+| Spotless + ktlint | 서버, 앱 전 모듈 | 코드 서식 위반 |
+| 컴파일 경고 | 서버, 앱(Android) | 경고가 하나라도 있으면 실패(warnings as errors) |
+| ArchUnit `architectureTest` | `server/src/test/kotlin/com/routinefit/server/architecture/` | 계층 방향 `web → application → domain ← persistence`, `domain`의 Spring·JDBC·Jackson·JPA 의존, 다른 기능의 `application` 밖 접근, `config` 밖의 시스템 시간 사용(`Clock`을 주입하고 `now(clock)`만 쓴다), 필드 주입, stdout·stderr·`printStackTrace` |
+| Konsist `:architecture:test` | `app/architecture/` | 아래 앱 규칙 |
+| `scripts/test/run-all.sh` | `scripts/` | `check-ignored-secrets.sh`, `check-pr-title.sh`의 자체 테스트 |
+| PR 제목 검사 | `.github/workflows/pr-title.yml` | `^(feat\|fix\|refactor\|test\|docs\|chore\|ci): [^()]+$`에 맞지 않는 제목 |
+
+앱 규칙(Konsist)은 다음과 같다.
+
+- `com.routinefit.rule`은 `kotlin.*`, `kotlinx.datetime.*`, `com.routinefit.rule`만 import한다.
+- `rule`에는 임계값 프로퍼티를 두지 않는다. 주 생성자 프로퍼티만 허용한다.
+- 날짜 계산(`kotlinx.datetime`의 plus·minus·daysUntil 등, `DatePeriod`, `DateTimePeriod`, `DateTimeUnit`)은 `rule`에서만 한다.
+- `java.time`은 쓰지 않는다.
+- `Clock.System`과 `currentTimeMillis`는 `com.routinefit.root`에서만 쓴다.
+- `rule`의 공개 함수(override 제외)에는 `@Realtime(reason, confirmedBy)`를 붙인다. `reason`은 `WIDGET`, `NOTIFICATION`, `CHECK_FEEDBACK` 중 하나다.
+- `app/architecture/realtime-rules.txt`는 `@Realtime` 목록과 같아야 한다. 다르면 실패 메시지에 새 내용이 나오니 그대로 반영한다.
+
+모든 규칙에는 위반 예제와, 그 예제를 잡아내는 테스트가 있다.
+
+CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts` 작업은 `ci-result` 하나로 모이고, `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
+
+- 검사를 우회하지 않는다. 규칙을 바꾸려면 검사 코드와 이 문서를 같은 PR에서 바꾼다.
+- 작업별 설계·완료 기준·계획 같은 기록은 이 저장소에 두지 않는다. PR 본문에 왜·무엇·테스트를 쓴다. 오래 갈 결정은 `docs/05-architecture.md`, 이 문서, `AGENTS.md`, 검사 코드에 둔다.
