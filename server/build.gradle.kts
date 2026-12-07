@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.spring)
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
+    alias(libs.plugins.spotless)
 }
 
 group = "com.routinefit"
@@ -17,6 +18,7 @@ java {
 kotlin {
     compilerOptions {
         freeCompilerArgs.add("-Xjsr305=strict")
+        allWarningsAsErrors = true
     }
 }
 
@@ -45,4 +47,15 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+spotless {
+    kotlin { ktlint("1.8.0") }
+    kotlinGradle { ktlint("1.8.0") }
+}
+
+tasks.register("lint") {
+    group = "verification"
+    description = "포맷 검사와 경고 없는 컴파일을 확인한다"
+    dependsOn("spotlessCheck", "compileKotlin", "compileTestKotlin")
 }
