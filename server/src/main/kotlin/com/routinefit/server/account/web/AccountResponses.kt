@@ -13,6 +13,11 @@ data class TokenResponse(
     // ISO-8601. null이면 만료가 없다(익명 계정)
     val refreshTokenExpiresAt: String?,
 ) {
+    // 로그에 찍혀도 토큰 원문이 새지 않게 가린다
+    override fun toString(): String =
+        "TokenResponse(accountId=$accountId, accessToken=***, accessTokenExpiresIn=$accessTokenExpiresIn, " +
+            "refreshToken=***, refreshTokenExpiresAt=$refreshTokenExpiresAt)"
+
     companion object {
         fun of(
             issued: IssuedRefreshToken,
@@ -37,7 +42,10 @@ data class AccountResponse(
 // 필드가 빠진 요청을 컨트롤러에서 400으로 돌려보내려고 nullable로 받는다
 data class RefreshRequest(
     val refreshToken: String?,
-)
+) {
+    // 로그에 찍혀도 토큰 원문이 새지 않게 가린다
+    override fun toString(): String = "RefreshRequest(refreshToken=${if (refreshToken == null) "null" else "***"})"
+}
 
 data class ErrorResponse(
     val code: String,

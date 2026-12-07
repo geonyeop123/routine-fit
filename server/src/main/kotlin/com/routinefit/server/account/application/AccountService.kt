@@ -31,12 +31,13 @@ class AccountService(
     // 리프레시 토큰을 회전한다. 쓴 토큰의 자식을 새로 내주고, 부모·형제는 이 토큰이 처음 쓰인 뒤 60초까지만 받아 준다
     @Transactional
     fun refresh(rawToken: String): IssuedRefreshToken {
-        val now = now()
         val tokenHash = RefreshTokenSecret.hash(rawToken)
         val found = refreshTokens.findByHash(tokenHash) ?: throw InvalidRefreshTokenException()
         // 한 계정의 갱신은 여기서 한 줄로 선다. 잠그기 전에 읽은 토큰은 다른 갱신이 바꿨을 수 있어 다시 읽는다
         val account = accounts.lockById(found.accountId) ?: throw InvalidRefreshTokenException()
         val token = refreshTokens.findByHash(tokenHash) ?: throw InvalidRefreshTokenException()
+        // 잠금을 기다리는 사이 유예가 끝났을 수 있으므로 시각은 잠금을 얻은 뒤에 한 번 읽어 끝까지 쓴다
+        val now = now()
         if (account.status == AccountStatus.DELETED || !token.isUsableAt(now)) throw InvalidRefreshTokenException()
 
         // 자식이 처음 쓰인 것이 앞선 응답을 받았다는 증거다. 그때부터 부모와 형제에 유예를 준다

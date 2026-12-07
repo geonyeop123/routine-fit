@@ -43,4 +43,7 @@ class AccessTokenFactory(
 data class AccessToken(
     val value: String,
     val expiresInSeconds: Long,
-)
+) {
+    // 로그에 찍혀도 토큰 원문이 새지 않게 가린다
+    override fun toString(): String = "AccessToken(value=***, expiresInSeconds=$expiresInSeconds)"
+}

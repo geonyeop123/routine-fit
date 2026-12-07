@@ -10,7 +10,11 @@ data class IssuedRefreshToken(
     val refreshToken: String,
     // null이면 만료가 없다(익명 계정)
     val refreshTokenExpiresAt: Instant?,
-)
+) {
+    // 로그에 찍혀도 토큰 원문이 새지 않게 가린다
+    override fun toString(): String =
+        "IssuedRefreshToken(accountId=$accountId, refreshToken=***, refreshTokenExpiresAt=$refreshTokenExpiresAt)"
+}
 
 data class AccountView(
     val accountId: UUID,
