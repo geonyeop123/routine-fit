@@ -1,0 +1,4 @@
+# 테스트 전용 값이다. 운영에서는 환경 변수 JWT_SECRET을 쓴다
+routinefit:
+  auth:
+    jwt-secret: test-only-jwt-secret-do-not-use-in-production

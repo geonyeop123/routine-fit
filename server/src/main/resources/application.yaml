@@ -8,3 +8,7 @@ management:
   endpoint:
     health:
       show-components: always
+
+routinefit:
+  auth:
+    jwt-secret: ${JWT_SECRET}
