@@ -23,7 +23,7 @@ class AuthenticatedClientTest {
                     }
                 }
             val store = FakeTokenStore(StoredTokens("A0", "R0"))
-            val client = createAuthenticatedClient(server.engine, BASE_URL, store, AccountSession(server.accountApi(), store))
+            val client = createAuthenticatedClient(server.engine, BASE_URL, AccountSession(server.accountApi(), store))
 
             val response = client.get("accounts/me")
 
@@ -50,7 +50,7 @@ class AuthenticatedClientTest {
                     }
                 }
             val store = FakeTokenStore(StoredTokens("A0", "R0"))
-            val client = createAuthenticatedClient(server.engine, BASE_URL, store, AccountSession(server.accountApi(), store))
+            val client = createAuthenticatedClient(server.engine, BASE_URL, AccountSession(server.accountApi(), store))
 
             client.get("accounts/me")
             val second = client.get("accounts/me")

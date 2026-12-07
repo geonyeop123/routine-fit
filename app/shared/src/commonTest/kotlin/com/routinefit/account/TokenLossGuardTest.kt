@@ -17,7 +17,7 @@ class TokenLossGuardTest {
         val server: FakeServer,
         val store: FakeTokenStore,
     ) {
-        val client = createAuthenticatedClient(server.engine, BASE_URL, store, AccountSession(server.accountApi(), store))
+        val client = createAuthenticatedClient(server.engine, BASE_URL, AccountSession(server.accountApi(), store))
     }
 
     /** `/accounts/me`는 A1·A3·A9만 받는다. 갱신 응답은 [refresh]가 정한다. */

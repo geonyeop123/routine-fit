@@ -16,7 +16,7 @@ import kotlinx.serialization.json.Json
  * 401을 받으면 [AccountSession.refreshAfterUnauthorized]로 갱신한 뒤 원 요청을 한 번 다시 보낸다.
  *
  * 갱신이 null이면(일시 실패·저장 실패) 원래 401 응답이 호출자에게 돌아간다. 이때 Ktor는 캐시한 토큰을 비우므로
- * 다음 요청은 [store]를 다시 읽는다.
+ * 다음 요청은 저장소를 다시 읽는다. 저장소 읽기는 [AccountSession.currentTokens]로 해 호출 스레드에서 입출력을 하지 않는다.
  *
  * 경로는 [baseUrl] 기준 상대 경로로 준다(예: `client.get("accounts/me")`).
  * 시간 초과 같은 플러그인은 [configure]로 더한다.
@@ -24,7 +24,6 @@ import kotlinx.serialization.json.Json
 fun createAuthenticatedClient(
     engine: HttpClientEngine,
     baseUrl: String,
-    store: TokenStore,
     session: AccountSession,
     configure: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient =
@@ -36,7 +35,7 @@ fun createAuthenticatedClient(
         defaultRequest { url(baseUrl) }
         install(Auth) {
             bearer {
-                loadTokens { store.read()?.toBearer() }
+                loadTokens { session.currentTokens()?.toBearer() }
                 refreshTokens { session.refreshAfterUnauthorized()?.toBearer() }
                 sendWithoutRequest { true }
             }

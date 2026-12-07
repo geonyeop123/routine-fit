@@ -26,7 +26,7 @@ class AppGraph(
 
     /** 우리 서버 API 전용. 모든 요청에 액세스 토큰을 붙이므로 다른 주소에 쓰지 않는다. */
     val authenticatedClient: HttpClient =
-        createAuthenticatedClient(engine, baseUrl, store, accountSession) { requestTimeout() }
+        createAuthenticatedClient(engine, baseUrl, accountSession) { requestTimeout() }
 }
 
 private const val REQUEST_TIMEOUT_MILLIS = 30_000L

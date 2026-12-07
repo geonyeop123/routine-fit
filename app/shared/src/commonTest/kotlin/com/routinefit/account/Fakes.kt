@@ -15,15 +15,19 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.concurrent.Volatile
 
 const val BASE_URL = "http://api.test"
 
-/** 메모리 저장소. [failWrites]를 켜면 [write]가 예외를 던지고 저장된 쌍은 그대로 남는다. */
+/** 메모리 저장소. [failWrites]를 켜면 [write]가 예외를 던지고 저장된 쌍은 그대로 남는다. 저장소 디스패처의 다른 스레드에서 불려도 보이게 volatile. */
 class FakeTokenStore(
     initial: StoredTokens? = null,
 ) : TokenStore {
+    @Volatile
     var tokens: StoredTokens? = initial
         private set
+
+    @Volatile
     var failWrites = false
 
     override fun read(): StoredTokens? = tokens
