@@ -66,7 +66,9 @@ grep -q 'docker logout ghcr.io' "$log" || fail "up이 실패해도 logout을 불
 
 # (4) .env 없음
 rm -f "$tmp/deploy/.env"
+: > "$log"
 if run "" ghcr.io/o/r:sha-5 >/dev/null 2>&1; then fail ".env가 없으면 non-zero여야 한다"; fi
+[ ! -s "$log" ] || fail ".env가 없으면 docker를 부르지 않아야 한다"
 
 # (5) 빈 이미지 인자
 reset_env
