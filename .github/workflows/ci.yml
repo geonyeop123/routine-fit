@@ -1,0 +1,149 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.detect.outputs.server }}
+      app: ${{ steps.detect.outputs.app }}
+      scripts: ${{ steps.detect.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # 변경 파일 목록(stdin)을 읽어 server/app/scripts 여부를 출력한다.
+          classify() {
+            local server=false app=false scripts=false f
+            while IFS= read -r f; do
+              case "$f" in
+                .github/*) server=true; app=true; scripts=true ;;
+                server/*) server=true ;;
+                app/*) app=true ;;
+                scripts/*|.gitignore) scripts=true ;;
+              esac
+            done
+            echo "server=$server"
+            echo "app=$app"
+            echo "scripts=$scripts"
+          }
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            range="$BASE_SHA...HEAD"
+          elif [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            range=""
+          else
+            range="$BEFORE_SHA..$HEAD_SHA"
+          fi
+
+          if [ -z "$range" ]; then
+            printf '.github/all\n' | classify | tee -a "$GITHUB_OUTPUT"
+          else
+            git diff --name-only "$range" | classify | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew lint test
+
+  app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - run: ./gradlew lint :shared:testAndroidHostTest :androidApp:assembleDebug
+
+  ios:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 최신 안정 Xcode 선택
+        run: |
+          latest="$(ls -d /Applications/Xcode_[0-9]*.app | grep -v -i -E 'beta|rc|rc[0-9]' | sort -V | tail -n 1)"
+          echo "선택: $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: 공유 프레임워크 링크
+        working-directory: app
+        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+      # 공유 scheme이 저장소에 없어 target으로 빌드한다. Config.local.xcconfig는 없어도 된다.
+      - name: iOS 시뮬레이터 빌드
+        working-directory: app
+        run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp \
+            -configuration Debug -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO build
+
+  scripts:
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/test/run-all.sh
+      - run: bash scripts/check-ignored-secrets.sh
+
+  ci-result:
+    name: ci-result
+    needs: [changes, server, app, ios, scripts]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 결과 집계
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$NEEDS" | jq -e '[.[].result] | any(. == "failure" or . == "cancelled")' >/dev/null; then
+            echo "실패하거나 취소된 job이 있다"
+            exit 1
+          fi
