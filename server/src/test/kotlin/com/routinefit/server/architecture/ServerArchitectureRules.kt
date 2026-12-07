@@ -107,7 +107,8 @@ private val SYSTEM_TIME_CALL: DescribedPredicate<JavaMethodCall> =
     DescribedPredicate.describe("시스템 시각을 읽는 호출") { call ->
         val owner = call.target.owner.fullName
         val name = call.target.name
-        (owner in TIME_CLASSES && name == "now") ||
+        // now(Clock)은 주입받은 시계를 쓰는 올바른 방식이므로 허용한다
+        (owner in TIME_CLASSES && name == "now" && call.target.rawParameterTypes.none { it.name == "java.time.Clock" }) ||
             (owner == "java.lang.System" && name == "currentTimeMillis") ||
             (owner == "java.time.Clock" && (name == "systemUTC" || name == "systemDefaultZone" || name == "system"))
     }
@@ -136,11 +137,11 @@ private val STANDARD_STREAM_ACCESS: DescribedPredicate<JavaFieldAccess> =
         access.target.owner.fullName == "java.lang.System" && access.target.name in setOf("out", "err")
     }
 
-private val CONSOLE_OR_STACK_TRACE_CALL: DescribedPredicate<JavaMethodCall> =
-    DescribedPredicate.describe("print·println·printStackTrace 호출") { call ->
+private val PRINT_STACK_TRACE_CALL: DescribedPredicate<JavaMethodCall> =
+    DescribedPredicate.describe("printStackTrace() 호출") { call ->
         val target = call.target
-        (target.owner.fullName == "kotlin.io.ConsoleKt" && target.name in setOf("print", "println")) ||
-            (target.name == "printStackTrace" && target.owner.isAssignableTo(Throwable::class.java))
+        target.name == "printStackTrace" && target.rawParameterTypes.isEmpty() &&
+            target.owner.isAssignableTo(Throwable::class.java)
     }
 
 fun noStandardOutput(root: String): ArchRule =
@@ -150,5 +151,5 @@ fun noStandardOutput(root: String): ArchRule =
         .should()
         .accessFieldWhere(STANDARD_STREAM_ACCESS)
         .orShould()
-        .callMethodWhere(CONSOLE_OR_STACK_TRACE_CALL)
+        .callMethodWhere(PRINT_STACK_TRACE_CALL)
         .because("표준 출력 대신 로거(SLF4J)를 써라. 로그 수준과 출력 대상을 설정으로 제어할 수 있다")

@@ -43,6 +43,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation(libs.archunit.junit5)
+    testImplementation("jakarta.inject:jakarta.inject-api")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
