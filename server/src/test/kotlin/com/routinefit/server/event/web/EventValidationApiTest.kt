@@ -146,11 +146,20 @@ class EventValidationApiTest(
 
     @Test
     @ExtendWith(OutputCaptureExtension::class)
-    fun `거절 로그의 이름은 64자까지만 남긴다`(output: CapturedOutput) {
-        assertOnlyInvalidRejected(eventJson(name = "B".repeat(200)))
+    fun `거절 로그는 묶음마다 한 줄로 수와 앞 3개만 남기고 이름은 64자까지만 남긴다`(output: CapturedOutput) {
+        val issued = client.createAnonymous()
+        // 대문자로 시작하는 이름은 형식에 맞지 않아 거절된다
+        val invalid = listOf(eventJson(name = "B".repeat(200))) + (1..4).map { eventJson(name = "Bad$it") }
 
+        val response = client.postEvents(issued.accessToken, batchJson(listOf(eventJson()) + invalid))
+
+        assertThat(response.body).isEqualTo(json("""{"accepted":1,"duplicates":0,"rejected":5}"""))
+        val lines = output.out.lines().filter { "거절했다" in it }
+        assertThat(lines).hasSize(1)
+        assertThat(lines.single()).contains("이벤트 5개를 거절했다. 앞 3개:", "name=\"Bad1\"", "name=\"Bad2\"")
+        assertThat(lines.single()).doesNotContain("Bad3", "Bad4")
         // JSON 표기(따옴표 포함) 앞 64자 뒤에 …를 붙인다
-        assertThat(output.out).contains("name=\"${"B".repeat(63)}…")
+        assertThat(lines.single()).contains("name=\"${"B".repeat(63)}…")
         assertThat(output.out).doesNotContain("B".repeat(64))
     }
 

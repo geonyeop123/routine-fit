@@ -27,6 +27,8 @@ internal object EventBatchParser {
 
     private const val LOG_LIMIT = 64
 
+    private const val LOG_SAMPLES = 3
+
     fun parse(body: JsonNode): ParsedBatch {
         if (!body.isObject) throw InvalidEventBatchException()
         val events = body.get("events")
@@ -38,18 +40,23 @@ internal object EventBatchParser {
         }
 
         val accepted = mutableListOf<EventInput>()
-        var rejected = 0
+        val rejected = mutableListOf<JsonNode>()
         for (element in events) {
             val input = toInput(element)
-            if (input != null) {
-                accepted += input
-            } else {
-                rejected++
-                // props는 사용자 입력이 담길 수 있어 찍지 않는다. JSON 표기로 찍어 줄바꿈 등이 로그 줄을 깨지 않게 한다
-                log.warn("이벤트를 거절했다 id={} name={}", forLog(element.get("id")), forLog(element.get("name")))
-            }
+            if (input != null) accepted.add(input) else rejected.add(element)
         }
-        return ParsedBatch(platform, appVersion, accepted, rejected)
+        if (rejected.isNotEmpty()) logRejected(rejected)
+        return ParsedBatch(platform, appVersion, accepted, rejected.size)
+    }
+
+    // 요청 하나에 거절이 100개까지 나올 수 있어 묶음마다 한 줄만 찍는다. 수와 앞 몇 개의 id·name이면 원인을 찾기에 충분하다.
+    // props는 사용자 입력이 담길 수 있어 찍지 않는다. JSON 표기로 찍어 줄바꿈 등이 로그 줄을 깨지 않게 한다
+    private fun logRejected(rejected: List<JsonNode>) {
+        val samples =
+            rejected.take(LOG_SAMPLES).joinToString(", ") { element ->
+                "id=${forLog(element.get("id"))} name=${forLog(element.get("name"))}"
+            }
+        log.warn("이벤트 {}개를 거절했다. 앞 {}개: {}", rejected.size, minOf(rejected.size, LOG_SAMPLES), samples)
     }
 
     private fun toInput(element: JsonNode): EventInput? {

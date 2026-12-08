@@ -6,6 +6,7 @@ import com.routinefit.server.event.domain.EventRepository
 import com.routinefit.server.event.domain.EventRules
 import com.routinefit.server.event.domain.Platform
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
@@ -57,15 +58,18 @@ class EventService(
      * from 계정의 이벤트를 모두 to 계정으로 옮기고 옮긴 행 수를 돌려준다.
      * 다시 설치한 로그인 사용자가 새 코호트로 잡히지 않게 하는 용도다(로그인 합치기, 계정 삭제 때 무작위 대체 id로 바꾸기).
      *
-     * 호출자(#9)는 from 계정 행을 FOR UPDATE로 잠그고 상태를 바꾼 같은 트랜잭션 안에서 이 메서드를 부른다.
-     * 그래야 진행 중인 수집(공유 잠금)이 끝난 뒤에 옮기고, 옮긴 뒤 온 수집은 삭제된 계정으로 401이 된다.
-     * 이 메서드는 계정 잠금을 잡지 않고 호출자의 트랜잭션에 합류한다.
+     * 옮기기 전에 from 계정 행을 FOR UPDATE로 잠근다. 그래서 진행 중인 수집(공유 잠금)이 끝난 뒤에 옮긴다.
+     * 호출자(#9)는 트랜잭션을 열고 그 안에서 이 메서드를 부르고 from 계정의 상태도 바꾼다. 잠금이 커밋까지 이어지므로 옮긴 뒤 온 수집은 바뀐 상태를 보고 401이 된다.
+     * 트랜잭션 없이 부르면 옮기기만 커밋되고 잠금이 풀려 수집이 옛 계정 id로 다시 행을 만들 수 있으므로 IllegalTransactionStateException을 던진다.
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     fun reassignAccount(
         from: UUID,
         to: UUID,
-    ): Int = events.reassignAccount(from, to)
+    ): Int {
+        accounts.lockForMove(from)
+        return events.reassignAccount(from, to)
+    }
 
     // DB(timestamptz)가 마이크로초까지만 두므로 시각을 맞춘다
     private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)

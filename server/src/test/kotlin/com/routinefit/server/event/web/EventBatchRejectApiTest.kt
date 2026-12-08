@@ -58,6 +58,13 @@ class EventBatchRejectApiTest(
     }
 
     @Test
+    fun `본문이 1MiB를 넘으면 400`() {
+        // 이벤트는 유효하고 묶음 밖의 필드로만 크기를 채워, 크기 제한 하나로 거절되는지 본다
+        val padding = "x".repeat(1_048_576)
+        assertBatchRejected("""{"platform":"ios","appVersion":"1.0.0","padding":"$padding","events":[${eventJson()}]}""")
+    }
+
+    @Test
     fun `이벤트가 100개면 모두 받는다`() {
         val issued = client.createAnonymous()
 
