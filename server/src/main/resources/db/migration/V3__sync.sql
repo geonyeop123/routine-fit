@@ -21,7 +21,7 @@ create index routine_account_version_idx on routine (account_id, version);
 create table routine_schedule (
     routine_id uuid not null references routine (id),
     effective_from date not null,              -- 이 일정이 적용되기 시작하는 날(기기 현지)
-    account_id uuid not null,                  -- 외래 키 아님: 계정 삭제 때 무작위 대체 id로 바뀐다(아키텍처 8장)
+    account_id uuid not null,                  -- 외래 키 아님: pull·지표 조회용으로 복사해 둔 값. 소유는 routine을 거친다. 계정 삭제·합치기 때 처리는 #9가 정한다
     schedule jsonb not null,                   -- 요일별 일정
     version bigint not null,                   -- 마지막으로 바꾼 push의 계정 sync_version. pull 커서
     client_updated_at timestamptz not null,    -- 기기가 바꾼 시각. 충돌 때 늦은 쪽이 이긴다
@@ -32,7 +32,7 @@ create table routine_schedule (
 create index routine_schedule_account_version_idx on routine_schedule (account_id, version);
 
 create table day_record (
-    account_id uuid not null,                  -- 외래 키 아님: 계정 삭제 때 무작위 대체 id로 바뀐다(아키텍처 8장)
+    account_id uuid not null,                  -- 외래 키 아님: routine_schedule.account_id와 같은 이유로 복사해 둔 값
     routine_id uuid not null references routine (id),
     date date not null,                        -- 기록 날짜(기기 현지)
     target_count int not null check (target_count between 1 and 20), -- 그날 기록 당시 목표 횟수

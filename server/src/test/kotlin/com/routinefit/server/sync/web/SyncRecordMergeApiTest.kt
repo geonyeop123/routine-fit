@@ -27,10 +27,28 @@ class SyncRecordMergeApiTest(
                 pushJson(records = listOf(recordJson(id, count = 2, targetCount = 3, baseVersion = seen, clientUpdatedAt = editedAt(60)))),
             )
 
-        assertThat(response.body).isEqualTo(json("""{"version":3,"rejected":[]}"""))
+        assertThat(response.body)
+            .isEqualTo(json("""{"version":3,"rejected":[],"records":[${pushedRecordJson(id, count = 2, targetCount = 3, version = 3)}]}"""))
         val row = recordRow(jdbc, accountId, id)!!
         assertThat(row.count).isEqualTo(2)
         assertThat(row.version).isEqualTo(3)
+    }
+
+    @Test
+    fun `push 응답의 기록 버전을 기준으로 바로 되돌리면 pull 없이도 되돌린 횟수가 남는다`() {
+        val (token, accountId, id) = routineOnServer()
+        val checked = client.push(token, pushJson(records = listOf(recordJson(id, count = 1, targetCount = 1))))
+
+        assertThat(checked.body).isEqualTo(json("""{"version":2,"rejected":[],"records":[${pushedRecordJson(id, version = 2)}]}"""))
+
+        // 위젯은 push만 한다. pull 없이 응답의 버전을 기준으로 체크를 되돌렸다
+        val seen = checked.body["records"][0]["version"].longValue()
+        client.push(
+            token,
+            pushJson(records = listOf(recordJson(id, count = 0, targetCount = 1, baseVersion = seen, clientUpdatedAt = editedAt(60)))),
+        )
+
+        assertThat(recordRow(jdbc, accountId, id)!!.count).isEqualTo(0)
     }
 
     @Test
@@ -42,14 +60,17 @@ class SyncRecordMergeApiTest(
         val smaller =
             client.push(token, pushJson(records = listOf(recordJson(id, count = 2, targetCount = 5, clientUpdatedAt = editedAt(60)))))
 
-        assertThat(smaller.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        // 응답은 합친 뒤의 서버 값이다
+        assertThat(smaller.body)
+            .isEqualTo(json("""{"version":2,"rejected":[],"records":[${pushedRecordJson(id, count = 3, targetCount = 5, version = 2)}]}"""))
         assertThat(recordRow(jdbc, accountId, id)!!.count).isEqualTo(3)
 
         // 더 많이 체크한 기기는 시각이 더 일러도 그 횟수가 남는다
         val larger =
             client.push(token, pushJson(records = listOf(recordJson(id, count = 4, targetCount = 5, clientUpdatedAt = editedAt(-60)))))
 
-        assertThat(larger.body).isEqualTo(json("""{"version":3,"rejected":[]}"""))
+        assertThat(larger.body)
+            .isEqualTo(json("""{"version":3,"rejected":[],"records":[${pushedRecordJson(id, count = 4, targetCount = 5, version = 3)}]}"""))
         val row = recordRow(jdbc, accountId, id)!!
         assertThat(row.count).isEqualTo(4)
         assertThat(row.version).isEqualTo(3)
@@ -67,7 +88,8 @@ class SyncRecordMergeApiTest(
         val response =
             client.push(token, pushJson(records = listOf(recordJson(id, count = 2, targetCount = 7, clientUpdatedAt = editedAt(30)))))
 
-        assertThat(response.body).isEqualTo(json("""{"version":4,"rejected":[]}"""))
+        assertThat(response.body)
+            .isEqualTo(json("""{"version":4,"rejected":[],"records":[${pushedRecordJson(id, count = 2, targetCount = 5, version = 4)}]}"""))
         val row = recordRow(jdbc, accountId, id)!!
         assertThat(row.targetCount).isEqualTo(5)
         assertThat(row.count).isEqualTo(2)
@@ -83,8 +105,10 @@ class SyncRecordMergeApiTest(
 
         val second = client.push(token, body)
 
-        assertThat(first.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
-        assertThat(second.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        val expected = json("""{"version":2,"rejected":[],"records":[${pushedRecordJson(id, count = 2, targetCount = 3, version = 2)}]}""")
+        assertThat(first.body).isEqualTo(expected)
+        // 바뀌지 않은 재전송도 서버 값을 준다
+        assertThat(second.body).isEqualTo(expected)
         assertThat(recordRow(jdbc, accountId, id)).isEqualTo(stored)
         assertThat(syncVersion(jdbc, accountId)).isEqualTo(2)
     }
@@ -100,7 +124,8 @@ class SyncRecordMergeApiTest(
                 pushJson(routines = listOf(routineJson(id)), records = listOf(recordJson(id, count = 1, targetCount = 2))),
             )
 
-        assertThat(response.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(response.body)
+            .isEqualTo(json("""{"version":2,"rejected":[],"records":[${pushedRecordJson(id, targetCount = 2, version = 2)}]}"""))
         val row = recordRow(jdbc, issued.accountId, id)!!
         assertThat(row.count).isEqualTo(1)
         assertThat(row.targetCount).isEqualTo(2)
@@ -116,7 +141,8 @@ class SyncRecordMergeApiTest(
         // 지우기 전에 한 체크가 늦게 올라왔다
         val response = client.push(issued.accessToken, pushJson(records = listOf(recordJson(id, date = "2023-11-13", count = 1))))
 
-        assertThat(response.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(response.body)
+            .isEqualTo(json("""{"version":2,"rejected":[],"records":[${pushedRecordJson(id, date = "2023-11-13", version = 2)}]}"""))
         assertThat(recordRow(jdbc, issued.accountId, id, "2023-11-13")!!.count).isEqualTo(1)
     }
 

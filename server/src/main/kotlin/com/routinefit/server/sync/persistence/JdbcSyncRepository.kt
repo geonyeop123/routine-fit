@@ -31,11 +31,12 @@ class JdbcSyncRepository(
             .optional()
             .orElse(null)
 
-    // 계정은 바꾸지 않는다. 서비스가 다른 계정의 루틴 id를 미리 거절한다
+    // 계정은 바꾸지 않는다. 서비스가 미리 확인해도 두 계정이 같은 새 id를 동시에 넣으면 둘 다 "없음"을 보므로,
+    // 같은 계정의 행일 때만 덮어쓴다. 다른 계정의 행이면 쓰지 않고 false를 준다
     override fun upsertRoutine(
         routine: SyncedRoutine,
         updatedAt: Instant,
-    ) {
+    ): Boolean =
         jdbc
             .sql(
                 """
@@ -56,6 +57,7 @@ class JdbcSyncRepository(
                     version = excluded.version,
                     client_updated_at = excluded.client_updated_at,
                     updated_at = excluded.updated_at
+                where routine.account_id = excluded.account_id
                 """.trimIndent(),
             ).param("id", routine.id)
             .param("accountId", routine.accountId)
@@ -71,8 +73,7 @@ class JdbcSyncRepository(
             .param("version", routine.version)
             .param("clientUpdatedAt", routine.clientUpdatedAt.toColumn())
             .param("updatedAt", updatedAt.toColumn())
-            .update()
-    }
+            .update() == 1
 
     override fun findSchedule(
         routineId: UUID,

@@ -16,9 +16,31 @@ data class PushResponse(
     // 커밋 시점 계정의 sync_version
     val version: Long,
     val rejected: List<RejectionResponse>,
+    // 거절하지 않은 기록 행마다 이번 병합 뒤의 서버 값. 앱은 이 version을 다음 push의 baseVersion으로, 횟수를 화면 값으로 쓴다
+    val records: List<PushedRecordResponse>,
 ) {
     companion object {
-        fun of(result: PushResult): PushResponse = PushResponse(result.version, result.rejected.map(RejectionResponse::of))
+        fun of(result: PushResult): PushResponse =
+            PushResponse(result.version, result.rejected.map(RejectionResponse::of), result.records.map(PushedRecordResponse::of))
+    }
+}
+
+data class PushedRecordResponse(
+    val routineId: String,
+    val date: String,
+    val count: Int,
+    val targetCount: Int,
+    val version: Long,
+) {
+    companion object {
+        fun of(record: DayRecord): PushedRecordResponse =
+            PushedRecordResponse(
+                routineId = record.routineId.toString(),
+                date = record.date.toString(),
+                count = record.count,
+                targetCount = record.targetCount,
+                version = record.version,
+            )
     }
 }
 

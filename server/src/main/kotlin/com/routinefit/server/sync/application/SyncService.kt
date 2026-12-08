@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
@@ -41,7 +42,7 @@ class SyncService(
         input.records.sortedWith(compareBy({ it.routineId }, { it.date })).forEach { push.record(it) }
 
         if (push.version != start) accounts.advanceSyncVersion(accountId, push.version)
-        return PushResult(push.version, push.rejected)
+        return PushResult(push.version, push.rejected, push.records.values.toList())
     }
 
     /**
@@ -85,6 +86,9 @@ class SyncService(
     ) {
         val rejected = mutableListOf<Rejection>()
 
+        // 기록은 pull 없이도 다음 push의 baseVersion을 알도록 병합 뒤 서버 값을 돌려준다
+        val records = linkedMapOf<Pair<UUID, LocalDate>, DayRecord>()
+
         fun routine(input: RoutineInput) {
             val reject = { reason: RejectReason -> rejected += Rejection.routine(input.id.toString(), reason) }
             val at = correct(input.clientUpdatedAt) ?: return reject(RejectReason.INVALID)
@@ -107,7 +111,9 @@ class SyncService(
                     version = 0,
                 )
             val merged = SyncMerge.routine(stored, incoming) ?: return
-            repo.upsertRoutine(merged.copy(version = ++version), receivedAt)
+            // 미리 확인 뒤에 다른 계정이 같은 id를 먼저 넣었으면 저장이 쓰지 않는다. 버전을 쓰지 않고 거절한다
+            if (!repo.upsertRoutine(merged.copy(version = version + 1), receivedAt)) return reject(RejectReason.INVALID)
+            version++
         }
 
         fun schedule(input: ScheduleInput) {
@@ -134,8 +140,13 @@ class SyncService(
             if (routine.accountId != accountId) return reject(RejectReason.INVALID)
             val incoming = DayRecord(accountId, input.routineId, input.date, input.targetCount, input.count, at, version = 0)
             val stored = repo.findRecord(accountId, input.routineId, input.date)
-            val merged = SyncMerge.record(stored, incoming, input.baseVersion) ?: return
-            repo.upsertRecord(merged.copy(version = ++version), receivedAt)
+            val merged = SyncMerge.record(stored, incoming, input.baseVersion)?.copy(version = version + 1)
+            if (merged != null) {
+                repo.upsertRecord(merged, receivedAt)
+                version++
+            }
+            // 병합이 null이면 저장 값 그대로다. 저장 값이 없으면 병합은 늘 들어온 값을 준다
+            records[input.routineId to input.date] = merged ?: checkNotNull(stored)
         }
 
         // 기기 시계 오차를 보정한 시각. 보정이 2000년보다 앞으로 밀면 믿을 수 없는 시각이라 그 행을 거절한다(null)

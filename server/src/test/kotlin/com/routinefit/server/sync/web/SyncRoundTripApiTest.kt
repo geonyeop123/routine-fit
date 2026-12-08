@@ -22,7 +22,16 @@ class SyncRoundTripApiTest(
         val alive = UUID.randomUUID().toString()
         val deleted = UUID.randomUUID().toString()
         val pushed = client.push(issued.accessToken, fullPush(alive, deleted))
-        assertThat(pushed.body).isEqualTo(json("""{"version":5,"rejected":[]}"""))
+        // 루틴 둘(1·2), 주기(3) 다음 기록을 루틴 id 순으로 4·5에 쓴다
+        val (first, second) = listOf(alive, deleted).sortedBy(UUID::fromString)
+        val pushedRecords =
+            mapOf(
+                alive to { version: Long -> pushedRecordJson(alive, count = 3, targetCount = 4, version = version) },
+                deleted to { version: Long -> pushedRecordJson(deleted, date = "2023-11-11", count = 0, version = version) },
+            )
+        assertThat(pushed.body).isEqualTo(
+            json("""{"version":5,"rejected":[],"records":[${pushedRecords.getValue(first)(4)},${pushedRecords.getValue(second)(5)}]}"""),
+        )
 
         val pulled = client.pull(issued.accessToken, since = 0)
 

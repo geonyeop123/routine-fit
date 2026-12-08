@@ -104,9 +104,20 @@ class SyncPullPagingApiTest(
         val records = dates.map { recordJson(routineId, date = it) }
         val firstPush = client.push(issued.accessToken, pushJson(routines = listOf(routineJson(routineId)), records = records.take(300)))
         val secondPush = client.push(issued.accessToken, pushJson(records = records.drop(300)))
-        assertThat(firstPush.body).isEqualTo(json("""{"version":301,"rejected":[]}"""))
-        assertThat(secondPush.body).isEqualTo(json("""{"version":$TOTAL_ROWS,"rejected":[]}"""))
+        // 루틴이 1을 쓰고, 기록은 날짜 순으로 2부터 이어서 쓴다
+        assertThat(firstPush.body).isEqualTo(pushBody(301, routineId, dates.take(300), firstVersion = 2))
+        assertThat(secondPush.body).isEqualTo(pushBody(TOTAL_ROWS, routineId, dates.drop(300), firstVersion = 302))
         return Seeded(issued.accessToken, issued.accountId, routineId, dates)
+    }
+
+    private fun pushBody(
+        version: Long,
+        routineId: String,
+        dates: List<String>,
+        firstVersion: Long,
+    ): JsonNode {
+        val records = dates.sorted().mapIndexed { i, date -> pushedRecordJson(routineId, date = date, version = firstVersion + i) }
+        return json("""{"version":$version,"rejected":[],"records":${records.joinToString(",", "[", "]")}}""")
     }
 
     private fun versions(body: JsonNode): List<Long> =

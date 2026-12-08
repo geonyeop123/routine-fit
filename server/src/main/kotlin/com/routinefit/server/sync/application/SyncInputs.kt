@@ -90,6 +90,8 @@ data class PushResult(
     // 커밋 시점 계정의 sync_version
     val version: Long,
     val rejected: List<Rejection>,
+    // 거절하지 않은 기록 행마다 이번 병합 뒤의 서버 값(바뀌지 않았어도). 키 순, 같은 키는 한 번
+    val records: List<DayRecord>,
 )
 
 data class PullResult(

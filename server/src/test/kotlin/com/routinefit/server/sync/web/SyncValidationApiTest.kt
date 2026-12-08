@@ -57,7 +57,7 @@ class SyncValidationApiTest(
         val response = client.push(issued.accessToken, pushJson(routines = listOf(routineJson("1-1-1-1-1"), routineJson(good))))
 
         assertThat(response.body).isEqualTo(
-            json("""{"version":1,"rejected":[{"type":"routine","id":"1-1-1-1-1","reason":"INVALID"}]}"""),
+            json("""{"version":1,"rejected":[{"type":"routine","id":"1-1-1-1-1","reason":"INVALID"}],"records":[]}"""),
         )
         assertThat(routineRow(jdbc, good)).isNotNull()
     }
@@ -97,7 +97,9 @@ class SyncValidationApiTest(
 
         val response = client.push(issued.accessToken, body)
 
-        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[{"type":"routine","id":"$bad","reason":"INVALID"}]}"""))
+        assertThat(
+            response.body,
+        ).isEqualTo(json("""{"version":1,"rejected":[{"type":"routine","id":"$bad","reason":"INVALID"}],"records":[]}"""))
         assertThat(routineRow(jdbc, bad)).isNull()
         assertThat(routineRow(jdbc, good)!!.clientUpdatedAt).isEqualTo(MutableClock.START.minusSeconds(3600))
     }
@@ -132,7 +134,7 @@ class SyncValidationApiTest(
         assertThat(response.body).isEqualTo(
             json(
                 """{"version":0,"rejected":[""" +
-                    """{"type":"schedule","routineId":"$missing","effectiveFrom":"$TODAY","reason":"UNKNOWN_ROUTINE"}]}""",
+                    """{"type":"schedule","routineId":"$missing","effectiveFrom":"$TODAY","reason":"UNKNOWN_ROUTINE"}],"records":[]}""",
             ),
         )
         assertThat(countSchedules(jdbc, issued.accountId)).isEqualTo(0)
@@ -157,7 +159,7 @@ class SyncValidationApiTest(
         assertThat(response.body).isEqualTo(
             json(
                 """{"version":0,"rejected":[{"type":"routine","id":"$id","reason":"INVALID"},""" +
-                    """{"type":"schedule","routineId":"$id","effectiveFrom":"$TODAY","reason":"INVALID"}]}""",
+                    """{"type":"schedule","routineId":"$id","effectiveFrom":"$TODAY","reason":"INVALID"}],"records":[]}""",
             ),
         )
         val row = routineRow(jdbc, id)!!
@@ -206,7 +208,9 @@ class SyncValidationApiTest(
                 pushJson(routines = listOf(routineJson(id)), records = listOf(recordJson(id, date = "2023-11-15"))),
             )
 
-        assertThat(response.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(response.body).isEqualTo(
+            json("""{"version":2,"rejected":[],"records":[${pushedRecordJson(id, date = "2023-11-15", version = 2)}]}"""),
+        )
         assertThat(recordRow(jdbc, issued.accountId, id, "2023-11-15")).isNotNull()
     }
 
@@ -218,7 +222,9 @@ class SyncValidationApiTest(
         val response = client.push(issued.accessToken, pushJson(records = listOf(recordJson(missing))))
 
         assertThat(response.body).isEqualTo(
-            json("""{"version":0,"rejected":[{"type":"record","routineId":"$missing","date":"$TODAY","reason":"UNKNOWN_ROUTINE"}]}"""),
+            json(
+                """{"version":0,"rejected":[{"type":"record","routineId":"$missing","date":"$TODAY","reason":"UNKNOWN_ROUTINE"}],"records":[]}""",
+            ),
         )
         assertThat(countRecords(jdbc, issued.accountId)).isEqualTo(0)
     }
@@ -233,7 +239,7 @@ class SyncValidationApiTest(
         val response = client.push(other.accessToken, pushJson(records = listOf(recordJson(id))))
 
         assertThat(response.body).isEqualTo(
-            json("""{"version":0,"rejected":[{"type":"record","routineId":"$id","date":"$TODAY","reason":"INVALID"}]}"""),
+            json("""{"version":0,"rejected":[{"type":"record","routineId":"$id","date":"$TODAY","reason":"INVALID"}],"records":[]}"""),
         )
         assertThat(countRecords(jdbc, other.accountId)).isEqualTo(0)
         assertThat(countRecords(jdbc, owner.accountId)).isEqualTo(0)
@@ -282,7 +288,7 @@ class SyncValidationApiTest(
 
         val response = client.push(issued.accessToken, pushJson(routines = List(500) { routineJson() }))
 
-        assertThat(response.body).isEqualTo(json("""{"version":500,"rejected":[]}"""))
+        assertThat(response.body).isEqualTo(json("""{"version":500,"rejected":[],"records":[]}"""))
         assertThat(countRoutines(jdbc, issued.accountId)).isEqualTo(500)
     }
 
@@ -326,7 +332,7 @@ class SyncValidationApiTest(
 
         assertThat(response.body)
             .withFailMessage("본문: %s 응답: %s", body, response.body)
-            .isEqualTo(json("""{"version":1,"rejected":[{"type":"routine","id":"$badId","reason":"INVALID"}]}"""))
+            .isEqualTo(json("""{"version":1,"rejected":[{"type":"routine","id":"$badId","reason":"INVALID"}],"records":[]}"""))
         assertThat(routineRow(jdbc, badId)).isNull()
         assertThat(routineRow(jdbc, good)).isNotNull()
     }
@@ -351,7 +357,12 @@ class SyncValidationApiTest(
 
         assertThat(response.body)
             .withFailMessage("본문: %s 응답: %s", body, response.body)
-            .isEqualTo(json("""{"version":2,"rejected":[{"type":"record","routineId":"$id","date":"$date","reason":"INVALID"}]}"""))
+            .isEqualTo(
+                json(
+                    """{"version":2,"rejected":[{"type":"record","routineId":"$id","date":"$date","reason":"INVALID"}],""" +
+                        """"records":[${pushedRecordJson(id, date = goodDate, version = 2)}]}""",
+                ),
+            )
         assertThat(countRecords(jdbc, issued.accountId)).isEqualTo(1)
         assertThat(recordRow(jdbc, issued.accountId, id, goodDate)).isNotNull()
     }
@@ -372,7 +383,7 @@ class SyncValidationApiTest(
             .isEqualTo(
                 json(
                     """{"version":2,"rejected":[""" +
-                        """{"type":"schedule","routineId":"$id","effectiveFrom":"2023-11-13","reason":"INVALID"}]}""",
+                        """{"type":"schedule","routineId":"$id","effectiveFrom":"2023-11-13","reason":"INVALID"}],"records":[]}""",
                 ),
             )
         assertThat(scheduleRow(jdbc, id, "2023-11-13")).isNull()

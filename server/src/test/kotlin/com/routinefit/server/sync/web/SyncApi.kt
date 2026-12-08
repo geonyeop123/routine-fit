@@ -137,6 +137,15 @@ internal fun recordJson(
         "clientUpdatedAt" to clientUpdatedAt,
     )
 
+// push 응답 records의 한 행
+internal fun pushedRecordJson(
+    routineId: String,
+    date: String = TODAY,
+    count: Int = 1,
+    targetCount: Int = 1,
+    version: Long,
+): String = objectJson("routineId" to routineId, "date" to date, "count" to count, "targetCount" to targetCount, "version" to version)
+
 private fun objectJson(vararg fields: Pair<String, Any?>): String =
     mapper.writeValueAsString(fields.filter { it.second != null }.toMap(LinkedHashMap()))
 

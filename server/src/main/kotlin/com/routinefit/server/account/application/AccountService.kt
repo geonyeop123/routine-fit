@@ -74,7 +74,7 @@ class AccountService(
     }
 
     /**
-     * 동기화(push·pull)를 계정마다 한 줄로 세우려고 계정 행을 부른 쪽 트랜잭션이 끝날 때까지 FOR UPDATE로 잠그고 현재 sync_version을 준다.
+     * 동기화 push를 계정마다 한 줄로 세우려고 계정 행을 부른 쪽 트랜잭션이 끝날 때까지 FOR UPDATE로 잠그고 현재 sync_version을 준다.
      * 계정이 없거나 삭제됐으면 null이다. 잠금은 그 뒤의 저장과 같은 트랜잭션에 있어야 하므로 부른 쪽 트랜잭션을 요구한다(없으면 IllegalTransactionStateException).
      */
     @Transactional(propagation = Propagation.MANDATORY)

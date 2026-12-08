@@ -31,7 +31,7 @@ class SyncRoutineMergeApiTest(
             )
 
         assertThat(response.status).isEqualTo(200)
-        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[]}"""))
+        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[],"records":[]}"""))
         val row = routineRow(jdbc, id)!!
         assertThat(row.name).isEqualTo("새 이름")
         assertThat(row.version).isEqualTo(1)
@@ -47,8 +47,8 @@ class SyncRoutineMergeApiTest(
 
         val second = client.push(issued.accessToken, body)
 
-        assertThat(first.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
-        assertThat(second.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(first.body).isEqualTo(json("""{"version":2,"rejected":[],"records":[]}"""))
+        assertThat(second.body).isEqualTo(json("""{"version":2,"rejected":[],"records":[]}"""))
         assertThat(syncVersion(jdbc, issued.accountId)).isEqualTo(2)
         assertThat(routineRow(jdbc, id)!!.version).isEqualTo(1)
         assertThat(scheduleRow(jdbc, id)!!.version).isEqualTo(2)
@@ -82,7 +82,7 @@ class SyncRoutineMergeApiTest(
                 ),
             )
 
-        assertThat(resent.body).isEqualTo(json("""{"version":1,"rejected":[]}"""))
+        assertThat(resent.body).isEqualTo(json("""{"version":1,"rejected":[],"records":[]}"""))
         assertThat(syncVersion(jdbc, issued.accountId)).isEqualTo(1)
         // 기기 시계 오차를 뺀 실제 수정 시각으로 저장한다
         assertThat(routineRow(jdbc, id)!!.clientUpdatedAt).isEqualTo(MutableClock.START.minusSeconds(60))
@@ -120,7 +120,7 @@ class SyncRoutineMergeApiTest(
                 ),
             )
 
-        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[]}"""))
+        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[],"records":[]}"""))
         assertThat(routineRow(jdbc, id)!!.name).isEqualTo("정상 기기")
     }
 
@@ -140,7 +140,7 @@ class SyncRoutineMergeApiTest(
                 pushJson(routines = listOf(routineJson(id, name = "새 이름", clientUpdatedAt = editedAt(120)))),
             )
 
-        assertThat(renamed.body).isEqualTo(json("""{"version":3,"rejected":[]}"""))
+        assertThat(renamed.body).isEqualTo(json("""{"version":3,"rejected":[],"records":[]}"""))
         val row = routineRow(jdbc, id)!!
         assertThat(row.name).isEqualTo("새 이름")
         assertThat(row.deleted).isTrue()
@@ -187,7 +187,7 @@ class SyncRoutineMergeApiTest(
                 issued.accessToken,
                 pushJson(schedules = listOf(scheduleJson(id, schedule = weekdays(2, 4), clientUpdatedAt = editedAt()))),
             )
-        assertThat(earlier.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(earlier.body).isEqualTo(json("""{"version":2,"rejected":[],"records":[]}"""))
         assertThat(scheduleRow(jdbc, id)!!.schedule).isEqualTo(json("""{"type":"weekdays","days":[1,3,5]}"""))
 
         val later =
@@ -195,7 +195,7 @@ class SyncRoutineMergeApiTest(
                 issued.accessToken,
                 pushJson(schedules = listOf(scheduleJson(id, schedule = weekdays(4, 2), clientUpdatedAt = editedAt(120)))),
             )
-        assertThat(later.body).isEqualTo(json("""{"version":3,"rejected":[]}"""))
+        assertThat(later.body).isEqualTo(json("""{"version":3,"rejected":[],"records":[]}"""))
         assertThat(scheduleRow(jdbc, id)!!.schedule).isEqualTo(json("""{"type":"weekdays","days":[2,4]}"""))
         val pulled = client.pull(issued.accessToken, since = 2).body
         assertThat(pulled["routines"].size()).isEqualTo(0)
@@ -225,7 +225,7 @@ class SyncRoutineMergeApiTest(
                 ),
             )
 
-        assertThat(response.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(response.body).isEqualTo(json("""{"version":2,"rejected":[],"records":[]}"""))
         val row = routineRow(jdbc, id)!!
         assertThat(row.name).isEqualTo("새 이름")
         assertThat(row.version).isEqualTo(2)
@@ -243,8 +243,8 @@ class SyncRoutineMergeApiTest(
                 pushJson(routines = emptyList(), schedules = emptyList(), records = emptyList()),
             )
 
-        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[]}"""))
-        assertThat(withEmptyArrays.body).isEqualTo(json("""{"version":1,"rejected":[]}"""))
+        assertThat(response.body).isEqualTo(json("""{"version":1,"rejected":[],"records":[]}"""))
+        assertThat(withEmptyArrays.body).isEqualTo(json("""{"version":1,"rejected":[],"records":[]}"""))
         assertThat(syncVersion(jdbc, issued.accountId)).isEqualTo(1)
     }
 }

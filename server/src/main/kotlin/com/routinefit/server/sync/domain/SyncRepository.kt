@@ -8,10 +8,11 @@ interface SyncRepository {
     // 계정과 상관없이 찾는다. 다른 계정의 루틴 id인지 확인하는 데 쓴다
     fun findRoutine(id: UUID): SyncedRoutine?
 
+    // 썼으면 true. 같은 id의 행이 다른 계정 것이면 쓰지 않고 false다
     fun upsertRoutine(
         routine: SyncedRoutine,
         updatedAt: Instant,
-    )
+    ): Boolean
 
     fun findSchedule(
         routineId: UUID,
