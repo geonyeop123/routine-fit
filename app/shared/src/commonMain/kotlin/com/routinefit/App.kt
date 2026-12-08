@@ -1,14 +1,13 @@
 package com.routinefit
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import com.routinefit.root.AppGraph
+import com.routinefit.routine.ui.RoutineListModel
+import com.routinefit.routine.ui.RoutineListScreen
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -23,8 +22,8 @@ fun App(graph: AppGraph) {
         }
     }
     MaterialTheme {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("루틴핏")
-        }
+        val scope = rememberCoroutineScope()
+        val model = remember(graph) { RoutineListModel(graph.routineRepository, scope) }
+        RoutineListScreen(model)
     }
 }
