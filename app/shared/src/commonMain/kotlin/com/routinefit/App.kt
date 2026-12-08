@@ -46,14 +46,16 @@ fun App(graph: AppGraph) {
         val routineModel = remember(graph) { RoutineListModel(graph.routineRepository, scope) }
         val todayModel =
             remember(graph) { TodayModel(graph.routineRepository, graph.dayRecordRepository, graph.today, scope) }
-        var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
+        // 탭은 이름(String)으로 저장한다. enum은 Android에서만 그대로 저장된다
+        var tabName by rememberSaveable { mutableStateOf(Tab.TODAY.name) }
+        val tab = Tab.valueOf(tabName)
         Scaffold(
             bottomBar = {
                 NavigationBar {
                     Tab.entries.forEach { entry ->
                         NavigationBarItem(
                             selected = tab == entry,
-                            onClick = { tab = entry },
+                            onClick = { tabName = entry.name },
                             icon = {},
                             label = { Text(entry.label) },
                         )
