@@ -12,6 +12,7 @@ fi
 
 samples=(
   ".env"
+  "deploy/.env"
   "server/.env.prod"
   "prod.env"
   "server/jwt.pem"

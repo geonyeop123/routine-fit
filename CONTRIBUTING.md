@@ -7,7 +7,7 @@
 | 브랜치 | 역할 | 들어오는 방법 |
 |---|---|---|
 | `dev` (기본) | 통합. CI 통과 상태 유지 | 작업 브랜치의 PR을 **squash 머지** |
-| `main` | 출시·배포 기준. 머지되면 서버 배포(배포 작업 이후) | `dev` → `main` PR을 **merge commit**으로 머지 |
+| `main` | 출시·배포 기준. 머지되면 서버 배포. 수동 실행으로 다른 브랜치도 배포할 수 있다 | `dev` → `main` PR을 **merge commit**으로 머지 |
 | `{type}/issue-{N}-{주제}` | 작업 하나 | `dev`에서 만들고, 머지 뒤 원격에서 자동 삭제 |
 
 `{type}`은 커밋 type과 같다. 예: `feat/issue-12-routine-crud`.
@@ -55,6 +55,8 @@
 | 비밀값 | 어디에 두나 | 막는 방법 |
 |---|---|---|
 | 서버 운영 값(DB 비밀번호, JWT 키, 카카오·Apple 키) | 운영 서버의 `.env`, GitHub Actions secrets | `.env`, `.env.*`, `*.env`, `*.pem`, `*.key` 무시. `application.yaml`에는 `${ENV}` 참조만 둔다. 서버를 로컬에서 띄우려면 32바이트 이상의 `JWT_SECRET` 환경 변수가 필요하고, 짧으면 서버가 뜨지 않는다. 테스트는 `server/src/test/resources/config/application.yaml`의 테스트 전용 값을 쓴다 |
+| 배포 설정(SSH 키·서버 주소) | GitHub `production` 환경: secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, vars `DEPLOY_DOMAIN`, `DEPLOY_PATH`, `DEPLOY_SSH_PORT` | 값은 저장소에 두지 않는다. 설정 방법은 `deploy/README.md` |
+| 서버 배포 값(DB 비밀번호, JWT 서명 키, R2 키) | 서버의 `deploy/.env` | `.env`는 무시한다. 템플릿은 `deploy/.env.example` |
 | 로컬 개발 DB | `server/compose.yaml`의 `routinefit` 값 | 로컬 전용 값이라 커밋한다 |
 | Android 서명 키 | 로컬·Actions secrets | `*.jks`, `*.keystore`, `keystore.properties` 무시 |
 | iOS 팀 ID | `app/iosApp/Configuration/Config.local.xcconfig` | 이 파일은 무시하고 `Config.xcconfig`가 `#include? "Config.local.xcconfig"`로 읽는다 |
@@ -76,6 +78,7 @@
 ./server/gradlew -p server lint   # 서버
 ./app/gradlew -p app lint         # 앱
 bash scripts/test/run-all.sh      # 스크립트 자체 테스트
+for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스택 시험(Docker 필요)
 ```
 
 `./app/gradlew -p app lint`는 Android Lint(AGP 기본 lint 태스크)도 함께 돌린다.
@@ -89,6 +92,7 @@ bash scripts/test/run-all.sh      # 스크립트 자체 테스트
 | ArchUnit `architectureTest` | `server/src/test/kotlin/com/routinefit/server/architecture/` | 계층 방향 `web → application → domain ← persistence`, `domain`의 Spring·JDBC·Jackson·JPA 의존, 다른 기능의 `application` 밖 접근, `config` 밖의 시스템 시간 사용(`Clock`을 주입하고 `now(clock)`만 쓴다), 필드 주입, stdout·stderr·`printStackTrace` |
 | Konsist `:architecture:test` | `app/architecture/` | 아래 앱 규칙 |
 | `scripts/test/run-all.sh` | `scripts/` | `check-ignored-secrets.sh`, `check-pr-title.sh`의 자체 테스트 |
+| `deploy/test/*.test.sh` | `deploy/` | `deploy.sh`, `check-health.sh`, 백업·복원 왕복, 전체 스택 기동(헬스·포트 비공개·비루트). ci `deploy` job이 서버 이미지 멀티 아키텍처 빌드와 함께 돌린다 |
 | PR 제목 검사 | `.github/workflows/pr-title.yml` | `^(feat\|fix\|refactor\|test\|docs\|chore\|ci): [^()]+$`에 맞지 않는 제목 |
 
 앱 규칙(Konsist)은 다음과 같다.
@@ -103,7 +107,7 @@ bash scripts/test/run-all.sh      # 스크립트 자체 테스트
 
 모든 규칙에는 위반 예제와, 그 예제를 잡아내는 테스트가 있다.
 
-CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts` 작업은 `ci-result` 하나로 모이고, `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
+CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts`, `deploy` 작업은 `ci-result` 하나로 모이고, `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
 
 - 검사를 우회하지 않는다. 규칙을 바꾸려면 검사 코드와 이 문서를 같은 PR에서 바꾼다.
 - 작업별 설계·완료 기준·계획 같은 기록은 이 저장소에 두지 않는다. PR 본문에 왜·무엇·테스트를 쓴다. 오래 갈 결정은 `docs/05-architecture.md`, 이 문서, `AGENTS.md`, 검사 코드에 둔다.
