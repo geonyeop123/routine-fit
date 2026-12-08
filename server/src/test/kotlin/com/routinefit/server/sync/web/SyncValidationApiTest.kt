@@ -71,9 +71,12 @@ class SyncValidationApiTest(
     }
 
     @Test
-    fun `수정 시각이 오프셋 없거나 2000년보다 이르면 그 루틴만 INVALID다`() {
+    fun `수정 시각이 오프셋 없거나 2000년보다 이르거나 9999년보다 늦으면 그 루틴만 INVALID다`() {
         assertOnlyRoutineInvalid { id -> routineJson(id, clientUpdatedAt = "2023-11-14T21:00:00") }
         assertOnlyRoutineInvalid { id -> routineJson(id, clientUpdatedAt = "1999-12-31T23:59:59Z") }
+        assertOnlyRoutineInvalid { id -> routineJson(id, clientUpdatedAt = "+10000-01-01T00:00:00Z") }
+        // 기기 시계가 느려 보정 값이 양수일 때 아주 먼 미래 시각에 더하면 Instant 범위를 넘는다. 500이 아니라 그 행만 거절한다
+        assertOnlyRoutineInvalid(sentAt = "2000-01-01T00:00:00Z") { id -> routineJson(id, clientUpdatedAt = "+999999999-12-31T23:59:59Z") }
     }
 
     @Test
@@ -229,11 +232,14 @@ class SyncValidationApiTest(
     }
 
     // 틀린 루틴과 정상 루틴을 한 push로 보내 틀린 것만 거절되고 정상 것은 저장되는지 본다
-    private fun assertOnlyRoutineInvalid(bad: (String) -> String) {
+    private fun assertOnlyRoutineInvalid(
+        sentAt: String = SENT_AT,
+        bad: (String) -> String,
+    ) {
         val issued = client.createAnonymous()
         val badId = UUID.randomUUID().toString()
         val good = UUID.randomUUID().toString()
-        val body = pushJson(routines = listOf(bad(badId), routineJson(good)))
+        val body = pushJson(routines = listOf(bad(badId), routineJson(good)), sentAt = sentAt)
 
         val response = client.push(issued.accessToken, body)
 

@@ -38,7 +38,7 @@ internal object SyncPushParser {
 
     fun parse(body: JsonNode): ParsedPush {
         if (!body.isObject) throw InvalidSyncRequestException()
-        val sentAt = body.string("sentAt")?.let(::parseOffsetDateTime)?.takeIf(::isSentAtInRange) ?: throw InvalidSyncRequestException()
+        val sentAt = body.string("sentAt")?.let(::parseOffsetDateTime)?.takeIf(::isInYears) ?: throw InvalidSyncRequestException()
         val routines = body.array("routines")
         val schedules = body.array("schedules")
         val records = body.array("records")
@@ -127,12 +127,15 @@ internal object SyncPushParser {
     private fun JsonNode.clientUpdatedAt(): Instant? =
         string("clientUpdatedAt")
             ?.let(::parseOffsetDateTime)
+            ?.takeIf(::isInYears)
             ?.toInstant()
-            ?.takeIf { !it.isBefore(SyncRules.EARLIEST) }
 
-    // 보정 값(받은 시각 - sentAt)을 행 시각에 더하므로, sentAt이 터무니없으면 보정한 시각이 DB 범위를 넘는다
-    private fun isSentAtInRange(sentAt: OffsetDateTime): Boolean =
-        !sentAt.toInstant().isBefore(SyncRules.EARLIEST) && sentAt.toInstant().atOffset(ZoneOffset.UTC).year <= LATEST_YEAR
+    // 보정 값(받은 시각 - sentAt)을 행 시각에 더하므로, sentAt이나 행 시각이 터무니없으면 보정한 시각이 Instant·DB 범위를 넘는다.
+    // 둘 다 2000..9999년(UTC)이면 보정한 값이 Instant 안에 머문다
+    private fun isInYears(at: OffsetDateTime): Boolean {
+        val instant = at.toInstant()
+        return !instant.isBefore(SyncRules.EARLIEST) && instant.atOffset(ZoneOffset.UTC).year <= LATEST_YEAR
+    }
 
     private fun parseDate(text: String): LocalDate? {
         if (!DATE.matches(text)) return null
