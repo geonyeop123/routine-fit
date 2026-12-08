@@ -1,0 +1,73 @@
+package com.routinefit.server.event.application
+
+import com.routinefit.server.account.application.AccountService
+import com.routinefit.server.event.domain.Event
+import com.routinefit.server.event.domain.EventRepository
+import com.routinefit.server.event.domain.EventRules
+import com.routinefit.server.event.domain.Platform
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.Clock
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+@Service
+class EventService(
+    private val events: EventRepository,
+    private val accounts: AccountService,
+    private val clock: Clock,
+) {
+    // 묶음 전체를 한 트랜잭션에 넣는다. DB 오류면 모두 롤백되므로 앱이 같은 묶음을 다시 보내도 안전하다
+    @Transactional
+    fun record(
+        accountId: UUID,
+        platform: Platform,
+        appVersion: String,
+        events: List<EventInput>,
+    ): RecordResult {
+        val account = accounts.getAccount(accountId)
+        if (account == null || account.isDeleted) throw UnknownAccountException()
+
+        // 받은 시각은 한 번 읽어 묶음 전체에 쓴다
+        val receivedAt = now()
+        val accepted =
+            events.count { input ->
+                val occurrence = EventRules.occurrence(input.occurredAt, receivedAt)
+                this.events.insertIfAbsent(
+                    Event(
+                        id = input.id,
+                        accountId = accountId,
+                        name = input.name,
+                        propsJson = input.propsJson,
+                        occurredAt = occurrence.at,
+                        localDate = occurrence.localDate,
+                        receivedAt = receivedAt,
+                        platform = platform,
+                        appVersion = appVersion,
+                    ),
+                )
+            }
+        return RecordResult(accepted = accepted, duplicates = events.size - accepted)
+    }
+
+    // DB(timestamptz)가 마이크로초까지만 두므로 시각을 맞춘다
+    private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
+}
+
+// 형식 검증을 마친 이벤트 하나. propsJson은 JSON 객체를 직렬화한 문자열이다
+data class EventInput(
+    val id: UUID,
+    val name: String,
+    val occurredAt: OffsetDateTime,
+    val propsJson: String,
+)
+
+data class RecordResult(
+    val accepted: Int,
+    val duplicates: Int,
+)
+
+// 토큰의 계정이 없거나 삭제됐다. 그 토큰으로는 아무것도 기록할 수 없다
+class UnknownAccountException : RuntimeException("없거나 삭제된 계정")

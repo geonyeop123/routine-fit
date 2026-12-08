@@ -1,0 +1,84 @@
+package com.routinefit.server.event.web
+
+import com.routinefit.server.event.application.EventInput
+import com.routinefit.server.event.domain.EventRules
+import com.routinefit.server.event.domain.Platform
+import org.slf4j.LoggerFactory
+import tools.jackson.databind.JsonNode
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+internal class ParsedBatch(
+    val platform: Platform,
+    val appVersion: String,
+    val events: List<EventInput>,
+    val rejected: Int,
+)
+
+// 묶음 단위 값(platform·appVersion·events 모양)은 앱 빌드마다 고정이라 틀리면 묶음 전체를 400으로 돌려보낸다.
+// 이벤트 하나가 틀리면 그것만 빼고 센다. 이벤트 하나 때문에 앱 큐가 막히지 않게 한다
+internal object EventBatchParser {
+    private val log = LoggerFactory.getLogger(EventBatchParser::class.java)
+
+    private val PLATFORMS = mapOf("ios" to Platform.IOS, "android" to Platform.ANDROID)
+
+    fun parse(body: JsonNode): ParsedBatch {
+        if (!body.isObject) throw InvalidEventBatchException()
+        val events = body.get("events")
+        if (events == null || !events.isArray || events.size() > EventRules.MAX_BATCH) throw InvalidEventBatchException()
+        val platform = PLATFORMS[body.string("platform")] ?: throw InvalidEventBatchException()
+        val appVersion = body.string("appVersion")
+        if (appVersion.isNullOrEmpty() || appVersion.length > EventRules.MAX_APP_VERSION_LENGTH) throw InvalidEventBatchException()
+
+        val accepted = mutableListOf<EventInput>()
+        var rejected = 0
+        for (element in events) {
+            val input = toInput(element)
+            if (input != null) {
+                accepted += input
+            } else {
+                rejected++
+                // props는 사용자 입력이 담길 수 있어 찍지 않는다. JSON 표기로 찍어 줄바꿈 등이 로그 줄을 깨지 않게 한다
+                log.warn("이벤트를 거절했다 id={} name={}", element.get("id"), element.get("name"))
+            }
+        }
+        return ParsedBatch(platform, appVersion, accepted, rejected)
+    }
+
+    private fun toInput(element: JsonNode): EventInput? {
+        if (!element.isObject) return null
+        val id = element.string("id")?.let(::parseUuid) ?: return null
+        val name = element.string("name")?.takeIf { EventRules.NAME.matches(it) } ?: return null
+        val occurredAt = element.string("occurredAt")?.let(::parseOffsetDateTime) ?: return null
+        val props = element.get("props")
+        val propsJson =
+            when {
+                props == null || props.isNull -> "{}"
+                props.isObject -> props.toString()
+                else -> return null
+            }
+        if (propsJson.toByteArray(Charsets.UTF_8).size > EventRules.MAX_PROPS_BYTES) return null
+        return EventInput(id, name, occurredAt, propsJson)
+    }
+
+    private fun JsonNode.string(field: String): String? = get(field)?.takeIf { it.isString }?.stringValue()
+
+    // UUID.fromString은 "1-1-1-1-1" 같은 줄인 표기도 받으므로 표준 표기로 되돌려 같은지 본다
+    private fun parseUuid(text: String): UUID? =
+        try {
+            UUID.fromString(text).takeIf { it.toString().equals(text, ignoreCase = true) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+    // 오프셋이 없는 값은 기기 현지 날짜를 알 수 없어 받지 않는다
+    private fun parseOffsetDateTime(text: String): OffsetDateTime? =
+        try {
+            OffsetDateTime.parse(text)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+}
+
+class InvalidEventBatchException : RuntimeException("묶음 단위 값이 틀린 이벤트 요청")
