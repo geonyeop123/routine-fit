@@ -20,6 +20,7 @@ jobs:
       server: ${{ steps.detect.outputs.server }}
       app: ${{ steps.detect.outputs.app }}
       scripts: ${{ steps.detect.outputs.scripts }}
+      deploy: ${{ steps.detect.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,21 +34,23 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 변경 파일 목록(stdin)을 읽어 server/app/scripts 여부를 출력한다.
+          # 변경 파일 목록(stdin)을 읽어 server/app/scripts/deploy 여부를 출력한다.
           classify() {
-            local server=false app=false scripts=false f
+            local server=false app=false scripts=false deploy=false f
             while IFS= read -r f; do
               case "$f" in
-                .github/*) server=true; app=true; scripts=true ;;
+                .github/*) server=true; app=true; scripts=true; deploy=true ;;
                 .editorconfig) server=true; app=true ;;
-                server/*) server=true ;;
+                server/*) server=true; deploy=true ;;
                 app/*) app=true ;;
+                deploy/*) deploy=true ;;
                 scripts/*|.gitignore) scripts=true ;;
               esac
             done
             echo "server=$server"
             echo "app=$app"
             echo "scripts=$scripts"
+            echo "deploy=$deploy"
           }
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -112,6 +115,16 @@ jobs:
       - name: 공유 프레임워크 링크
         working-directory: app
         run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+      # iosTest(키체인 저장소 등)는 macOS 시뮬레이터에서만 돈다.
+      # 키체인은 부팅된 시뮬레이터에서만 동작하므로 하나를 부팅해 그 기기로 돌린다.
+      - name: iOS 시뮬레이터 테스트
+        working-directory: app
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("iPhone"))][0].udid')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          ./gradlew :shared:iosSimulatorArm64Test -Proutinefit.iosTestDevice="$DEVICE"
       # 공유 scheme이 저장소에 없어 target으로 빌드한다. Config.local.xcconfig는 없어도 된다.
       - name: iOS 시뮬레이터 빌드
         working-directory: app
@@ -129,9 +142,24 @@ jobs:
       - run: bash scripts/test/run-all.sh
       - run: bash scripts/check-ignored-secrets.sh
 
+  deploy:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: 서버 이미지 멀티 아키텍처 빌드
+        run: docker buildx build --platform linux/amd64,linux/arm64 server
+      - run: bash deploy/test/deploy-script.test.sh
+      - run: bash deploy/test/check-health.test.sh
+      - run: bash deploy/test/backup-restore.test.sh
+      - run: bash deploy/test/stack-smoke.test.sh
+
   ci-result:
     name: ci-result
-    needs: [changes, server, app, ios, scripts]
+    needs: [changes, server, app, ios, scripts, deploy]
     if: always()
     runs-on: ubuntu-latest
     steps:

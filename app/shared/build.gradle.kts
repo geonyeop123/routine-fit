@@ -1,10 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {
@@ -21,6 +23,14 @@ kotlin {
             isStatic = true
         }
     }
+
+    // 키체인 테스트는 entitlement가 있어야 시뮬레이터에서 돈다(-34018). 테스트 실행 파일에만 넣는다
+    iosSimulatorArm64().binaries.getTest("DEBUG").linkerOpts(
+        "-sectcreate",
+        "__TEXT",
+        "__entitlements",
+        file("ios-test.entitlements").absolutePath,
+    )
 
     androidLibrary {
         namespace = "com.routinefit.shared"
@@ -55,9 +65,32 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.auth)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.serialization.kotlinx.json)
+        }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
         }
+    }
+}
+
+// 키체인은 부팅된 시뮬레이터에서만 동작한다. 기본 실행(--standalone)에서는 키체인 테스트가 실패한다.
+// 부팅한 기기의 UDID를 -Proutinefit.iosTestDevice=<UDID>로 넘기면 그 기기에서 돈다(CI ios job).
+providers.gradleProperty("routinefit.iosTestDevice").orNull?.let { udid ->
+    tasks.withType<KotlinNativeSimulatorTest>().configureEach {
+        standalone.set(false)
+        device.set(udid)
     }
 }
