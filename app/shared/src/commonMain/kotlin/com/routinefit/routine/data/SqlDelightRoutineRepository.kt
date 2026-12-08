@@ -7,6 +7,7 @@ import com.routinefit.routine.Routine
 import com.routinefit.routine.RoutineId
 import com.routinefit.routine.RoutineRepository
 import com.routinefit.routine.Schedule
+import com.routinefit.routine.TargetCount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -35,6 +36,7 @@ class SqlDelightRoutineRepository(
     override suspend fun create(
         name: String,
         schedule: Schedule,
+        targetCount: TargetCount,
     ): RoutineId =
         withContext(dispatcher) {
             val now = clock.now()
@@ -46,6 +48,7 @@ class SqlDelightRoutineRepository(
                 schedule_days = ScheduleCodec.days(schedule),
                 created_at = now.toEpochMilliseconds(),
                 client_updated_at = now.toEpochMilliseconds(),
+                target_count = targetCount.value.toLong(),
             )
             RoutineId(id)
         }
@@ -54,12 +57,14 @@ class SqlDelightRoutineRepository(
         id: RoutineId,
         name: String,
         schedule: Schedule,
+        targetCount: TargetCount,
     ) {
         withContext(dispatcher) {
             queries.update(
                 name = name,
                 schedule_type = ScheduleCodec.type(schedule),
                 schedule_days = ScheduleCodec.days(schedule),
+                target_count = targetCount.value.toLong(),
                 client_updated_at = clock.now().toEpochMilliseconds(),
                 id = id.value,
             )
@@ -77,6 +82,7 @@ class SqlDelightRoutineRepository(
             id = RoutineId(id),
             name = name,
             schedule = ScheduleCodec.decode(schedule_type, schedule_days),
+            targetCount = TargetCount(target_count.toInt()),
             createdAt = Instant.fromEpochMilliseconds(created_at),
             updatedAt = Instant.fromEpochMilliseconds(client_updated_at),
         )

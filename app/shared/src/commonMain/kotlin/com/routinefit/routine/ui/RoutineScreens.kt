@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,7 +58,7 @@ fun RoutineListScreen(
                     text =
                         buildAnnotatedString {
                             append(routine.name)
-                            withStyle(SpanStyle(color = secondary)) { append(" · ${routine.schedule.label}") }
+                            withStyle(SpanStyle(color = secondary)) { append(" · ${routineRowDetail(routine)}") }
                         },
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth().clickable { model.open(routine) }.padding(vertical = 12.dp),
@@ -108,6 +109,13 @@ fun RoutineEditSheet(
                 onPreset = state::apply,
                 isSelected = state::isSelected,
             )
+            TargetCountStepper(
+                value = state.targetCount.value,
+                canDecrement = state.canDecrement,
+                canIncrement = state.canIncrement,
+                onDecrement = state::decrement,
+                onIncrement = state::increment,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = onSave, enabled = state.canSave) { Text("저장") }
                 if (state.editingId != null) {
@@ -150,6 +158,30 @@ fun SchedulePicker(
         if (days.isEmpty()) {
             Text("요일을 하나 이상 골라 주세요", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
+    }
+}
+
+@Composable
+private fun TargetCountStepper(
+    value: Int,
+    canDecrement: Boolean,
+    canIncrement: Boolean,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("하루 목표")
+        OutlinedButton(
+            onClick = onDecrement,
+            enabled = canDecrement,
+            modifier = Modifier.semantics { contentDescription = "목표 횟수 줄이기" },
+        ) { Text("−") }
+        Text("${value}회")
+        OutlinedButton(
+            onClick = onIncrement,
+            enabled = canIncrement,
+            modifier = Modifier.semantics { contentDescription = "목표 횟수 늘리기" },
+        ) { Text("+") }
     }
 }
 

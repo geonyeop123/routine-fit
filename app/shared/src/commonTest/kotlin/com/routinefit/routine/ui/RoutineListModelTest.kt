@@ -5,6 +5,7 @@ import com.routinefit.routine.RoutineId
 import com.routinefit.routine.RoutineRepository
 import com.routinefit.routine.Schedule
 import com.routinefit.routine.SchedulePreset
+import com.routinefit.routine.TargetCount
 import com.routinefit.routine.Weekday
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -22,12 +23,19 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutineListModelTest {
+    private data class UpdateCall(
+        val id: RoutineId,
+        val name: String,
+        val schedule: Schedule,
+        val targetCount: TargetCount,
+    )
+
     private class FakeRepository(
         initial: List<Routine> = emptyList(),
     ) : RoutineRepository {
         val routines = MutableStateFlow(initial)
-        val creates = mutableListOf<Pair<String, Schedule>>()
-        val updates = mutableListOf<Triple<RoutineId, String, Schedule>>()
+        val creates = mutableListOf<Triple<String, Schedule, TargetCount>>()
+        val updates = mutableListOf<UpdateCall>()
         val deletes = mutableListOf<RoutineId>()
 
         override fun observe(): Flow<List<Routine>> = routines
@@ -35,8 +43,9 @@ class RoutineListModelTest {
         override suspend fun create(
             name: String,
             schedule: Schedule,
+            targetCount: TargetCount,
         ): RoutineId {
-            creates += name to schedule
+            creates += Triple(name, schedule, targetCount)
             return RoutineId("new")
         }
 
@@ -44,8 +53,9 @@ class RoutineListModelTest {
             id: RoutineId,
             name: String,
             schedule: Schedule,
+            targetCount: TargetCount,
         ) {
-            updates += Triple(id, name, schedule)
+            updates += UpdateCall(id, name, schedule, targetCount)
         }
 
         override suspend fun delete(id: RoutineId) {
@@ -58,6 +68,7 @@ class RoutineListModelTest {
             RoutineId("r1"),
             "스트레칭",
             Schedule.Weekdays(setOf(Weekday.MON, Weekday.WED)),
+            TargetCount.DEFAULT,
             Instant.fromEpochSeconds(0),
             Instant.fromEpochSeconds(0),
         )
@@ -111,11 +122,40 @@ class RoutineListModelTest {
             model.save()
 
             val update = repo.updates.single()
-            assertEquals(existing.id, update.first)
-            assertEquals("요가", update.second)
-            assertEquals(Schedule.Weekdays(setOf(Weekday.MON, Weekday.WED)), update.third)
+            assertEquals(existing.id, update.id)
+            assertEquals("요가", update.name)
+            assertEquals(Schedule.Weekdays(setOf(Weekday.MON, Weekday.WED)), update.schedule)
             assertTrue(repo.creates.isEmpty())
             assertTrue(model.editor == null)
+        }
+
+    @Test
+    fun saveNewPassesTargetCount() =
+        runTest {
+            val repo = FakeRepository()
+            val model = model(repo)
+            model.openNew()
+            val editor = checkNotNull(model.editor)
+            editor.name = "물 마시기"
+            repeat(3) { editor.increment() }
+
+            model.save()
+
+            assertEquals(TargetCount(4), repo.creates.single().third)
+        }
+
+    @Test
+    fun saveExistingPassesTargetCount() =
+        runTest {
+            val repo = FakeRepository(listOf(existing))
+            val model = model(repo)
+            model.open(existing)
+            val editor = checkNotNull(model.editor)
+            repeat(6) { editor.increment() }
+
+            model.save()
+
+            assertEquals(TargetCount(7), repo.updates.single().targetCount)
         }
 
     @Test

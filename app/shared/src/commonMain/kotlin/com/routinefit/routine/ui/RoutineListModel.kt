@@ -56,9 +56,9 @@ class RoutineListModel(
         dismiss()
         scope.launch {
             if (id == null) {
-                repository.create(input.name, input.schedule)
+                repository.create(input.name, input.schedule, input.targetCount)
             } else {
-                repository.update(id, input.name, input.schedule)
+                repository.update(id, input.name, input.schedule, input.targetCount)
             }
         }
     }

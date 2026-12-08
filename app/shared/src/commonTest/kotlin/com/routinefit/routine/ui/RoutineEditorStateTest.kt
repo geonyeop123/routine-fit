@@ -4,6 +4,7 @@ import com.routinefit.routine.Routine
 import com.routinefit.routine.RoutineId
 import com.routinefit.routine.Schedule
 import com.routinefit.routine.SchedulePreset
+import com.routinefit.routine.TargetCount
 import com.routinefit.routine.Weekday
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,13 +96,73 @@ class RoutineEditorStateTest {
 
         assertTrue(state.canSave)
         assertEquals(
-            RoutineInput("물 마시기", Schedule.Weekdays(SchedulePreset.EVERY_DAY.days)),
+            RoutineInput("물 마시기", Schedule.Weekdays(SchedulePreset.EVERY_DAY.days), TargetCount.DEFAULT),
             state.result(),
         )
+    }
+
+    @Test
+    fun resultCarriesTargetCount() {
+        val state = RoutineEditorState.new()
+        state.name = "물 마시기"
+        state.increment()
+        state.increment()
+
+        assertEquals(TargetCount(3), state.result()?.targetCount)
+    }
+
+    @Test
+    fun targetCountStartsAtOneForNewRoutine() {
+        assertEquals(TargetCount(1), RoutineEditorState.new().targetCount)
+    }
+
+    @Test
+    fun targetCountStartsAtRoutineValueWhenEditing() {
+        val state = RoutineEditorState.edit(routine("스트레칭", setOf(Weekday.MON), TargetCount(5)))
+
+        assertEquals(TargetCount(5), state.targetCount)
+    }
+
+    @Test
+    fun stepperStaysAtOneWhenDecrementingFromOne() {
+        val state = RoutineEditorState.new()
+        assertFalse(state.canDecrement)
+        assertTrue(state.canIncrement)
+
+        state.decrement()
+
+        assertEquals(TargetCount(1), state.targetCount)
+        state.increment()
+        assertEquals(TargetCount(2), state.targetCount)
+        assertTrue(state.canDecrement)
+        state.decrement()
+        assertEquals(TargetCount(1), state.targetCount)
+    }
+
+    @Test
+    fun stepperStopsAtTwenty() {
+        val state = RoutineEditorState.edit(routine("스트레칭", setOf(Weekday.MON), TargetCount(19)))
+        assertTrue(state.canIncrement)
+
+        state.increment()
+        assertEquals(TargetCount(20), state.targetCount)
+        assertFalse(state.canIncrement)
+        assertTrue(state.canDecrement)
+
+        state.increment()
+        assertEquals(TargetCount(20), state.targetCount)
     }
 
     private fun routine(
         name: String,
         days: Set<Weekday>,
-    ) = Routine(RoutineId("r1"), name, Schedule.Weekdays(days), Instant.fromEpochSeconds(0), Instant.fromEpochSeconds(0))
+        targetCount: TargetCount = TargetCount.DEFAULT,
+    ) = Routine(
+        RoutineId("r1"),
+        name,
+        Schedule.Weekdays(days),
+        targetCount,
+        Instant.fromEpochSeconds(0),
+        Instant.fromEpochSeconds(0),
+    )
 }
