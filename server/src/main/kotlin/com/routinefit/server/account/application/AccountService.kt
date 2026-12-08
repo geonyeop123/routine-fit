@@ -51,6 +51,11 @@ class AccountService(
         return issued
     }
 
+    // 부른 쪽 트랜잭션이 끝날 때까지 계정 행을 공유 잠금하고, 계정이 있고 삭제되지 않았으면 true를 준다.
+    // 삭제·합치기는 이 행을 FOR UPDATE로 잠그므로 진행 중인 수집이 끝날 때까지 기다린다
+    @Transactional
+    fun lockIfActive(accountId: UUID): Boolean = accounts.lockForShareById(accountId)?.let { it.status != AccountStatus.DELETED } ?: false
+
     @Transactional(readOnly = true)
     fun getAccount(accountId: UUID): AccountView? = accounts.findById(accountId)?.let { AccountView(it.id, it.status) }
 

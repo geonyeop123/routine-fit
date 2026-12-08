@@ -25,6 +25,8 @@ class JdbcAccountRepository(
 
     override fun lockById(id: UUID): Account? = select("select id, status, created_at from account where id = :id for update", id)
 
+    override fun lockForShareById(id: UUID): Account? = select("select id, status, created_at from account where id = :id for share", id)
+
     private fun select(
         sql: String,
         id: UUID,

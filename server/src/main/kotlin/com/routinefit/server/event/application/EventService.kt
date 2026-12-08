@@ -19,7 +19,8 @@ class EventService(
     private val accounts: AccountService,
     private val clock: Clock,
 ) {
-    // 묶음 전체를 한 트랜잭션에 넣는다. DB 오류면 모두 롤백되므로 앱이 같은 묶음을 다시 보내도 안전하다
+    // 묶음 전체를 한 트랜잭션에 넣는다. DB 오류면 모두 롤백되므로 앱이 같은 묶음을 다시 보내도 안전하다.
+    // 계정 행의 공유 잠금도 이 트랜잭션 끝까지 잡아, 삭제·합치기가 이벤트를 옮기는 동안 원래 계정 id로 행이 새로 생기지 않게 한다
     @Transactional
     fun record(
         accountId: UUID,
@@ -27,8 +28,7 @@ class EventService(
         appVersion: String,
         events: List<EventInput>,
     ): RecordResult {
-        val account = accounts.getAccount(accountId)
-        if (account == null || account.isDeleted) throw UnknownAccountException()
+        if (!accounts.lockIfActive(accountId)) throw UnknownAccountException()
 
         // 받은 시각은 한 번 읽어 묶음 전체에 쓴다
         val receivedAt = now()
