@@ -22,12 +22,17 @@ commit_all() {
   git -C "$tmp/repo" add -A
 }
 
+# 위반 표본은 실행할 때 조립한다. 이 파일 글자에 위반이 남으면 실제 저장소 검사에 걸리기 때문이다.
+# 공용 IP 표본은 문서 예시용 대역(RFC 5737 TEST-NET-3)을 쓴다.
+sample_ip="203.0.113.$((7))"
+planning_url="https://github.com/someone/routine-fit-""planning/blob/dev/docs/03.md"
+
 # 위반 표본: 세 종류를 모두 넣는다.
 new_repo
 mkdir -p "$tmp/repo/docs/work/issue-1"
-echo "[계획](https://github.com/someone/routine-fit-planning/blob/dev/docs/03.md)" > "$tmp/repo/README.md"
+echo "[계획]($planning_url)" > "$tmp/repo/README.md"
 echo "# 계획" > "$tmp/repo/docs/work/issue-1/plan.md"
-printf 'host: 146.56.115.220\n' > "$tmp/repo/deploy.yaml"
+printf 'host: %s\n' "$sample_ip" > "$tmp/repo/deploy.yaml"
 commit_all
 
 rc=0
@@ -35,7 +40,7 @@ out="$(bash "$script" "$tmp/repo" 2>/dev/null)" || rc=$?
 [ "$rc" -eq 1 ] || fail "위반 표본: exit 1이어야 하는데 $rc"
 printf '%s\n' "$out" | grep -qxF "README.md:1: 비공개 기획 저장소 링크" || fail "기획 저장소 링크를 못 잡음: $out"
 printf '%s\n' "$out" | grep -qxF "docs/work/issue-1/plan.md: 작업 기록 파일(docs/work/)" || fail "docs/work를 못 잡음: $out"
-printf '%s\n' "$out" | grep -qxF "deploy.yaml:1: 공용 IP 주소 146.56.115.220" || fail "공용 IP를 못 잡음: $out"
+printf '%s\n' "$out" | grep -qxF "deploy.yaml:1: 공용 IP 주소 $sample_ip" || fail "공용 IP를 못 잡음: $out"
 
 guide="$(bash "$script" "$tmp/repo" 2>&1 >/dev/null || true)"
 printf '%s\n' "$guide" | grep -qF "고치는 방법" || fail "stderr에 고치는 방법이 없음: $guide"
@@ -55,7 +60,7 @@ out="$(bash "$script" "$tmp/repo" 2>&1)" || rc=$?
 
 # 커밋되지 않은(추적하지 않는) 파일은 보지 않는다.
 new_repo
-echo "146.56.115.220" > "$tmp/repo/notes.txt"
+echo "$sample_ip" > "$tmp/repo/notes.txt"
 rc=0
 bash "$script" "$tmp/repo" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 0 ] || fail "추적하지 않는 파일: exit 0이어야 하는데 $rc"

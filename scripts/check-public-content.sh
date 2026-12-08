@@ -59,7 +59,7 @@ done < <(git grep -nIoE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' -- . 2>/dev/null || tr
 if [ "$violations" -ne 0 ]; then
   cat >&2 <<'EOF'
 
-고치는 방법 (AGENTS.md "이 저장소는 공개다"):
+고치는 방법 (CONTRIBUTING.md "5. 공개 저장소"):
 - 기획 저장소 문서는 이름으로만 가리킨다. 예: "기획 저장소 #23", "호스팅 문서(비공개)". 링크를 지운다.
 - 작업별 설계·계획·이해문서는 기획 저장소 work/{slug}/에 두고, 이 저장소에는 PR 본문에 왜·무엇·테스트만 쓴다.
 - 서버 주소는 GitHub Actions secrets(DEPLOY_HOST)나 서버의 deploy/.env에 둔다. 문서·예시에는 example.com이나 사설 주소를 쓴다.
