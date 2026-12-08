@@ -10,6 +10,10 @@ object SyncRules {
     val COUNT = 0..20
     const val MAX_NAME_LENGTH = 200
 
+    // 이보다 이른 날짜·시각은 받지 않는다
+    val EARLIEST_DATE: LocalDate = LocalDate.of(2000, 1, 1)
+    val EARLIEST: Instant = EARLIEST_DATE.atStartOfDay().toInstant(ZoneOffset.UTC)
+
     // push 한 번의 세 배열 합계, pull 한 페이지의 행 수 상한
     const val MAX_PUSH_ROWS = 500
     const val MAX_PULL_ROWS = 500
