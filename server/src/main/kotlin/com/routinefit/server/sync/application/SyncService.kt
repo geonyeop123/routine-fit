@@ -1,6 +1,7 @@
 package com.routinefit.server.sync.application
 
 import com.routinefit.server.account.application.AccountService
+import com.routinefit.server.sync.domain.DayRecord
 import com.routinefit.server.sync.domain.RoutineSchedule
 import com.routinefit.server.sync.domain.SyncMerge
 import com.routinefit.server.sync.domain.SyncRepository
@@ -37,6 +38,7 @@ class SyncService(
 
         input.routines.sortedBy { it.id }.forEach { push.routine(it) }
         input.schedules.sortedWith(compareBy({ it.routineId }, { it.effectiveFrom })).forEach { push.schedule(it) }
+        input.records.sortedWith(compareBy({ it.routineId }, { it.date })).forEach { push.record(it) }
 
         if (push.version != start) accounts.advanceSyncVersion(accountId, push.version)
         return PushResult(push.version, push.rejected)
@@ -118,6 +120,22 @@ class SyncService(
             val incoming = RoutineSchedule(input.routineId, accountId, input.effectiveFrom, input.schedule, at, version = 0)
             val merged = SyncMerge.schedule(repo.findSchedule(input.routineId, input.effectiveFrom), incoming) ?: return
             repo.upsertSchedule(merged.copy(version = ++version), receivedAt)
+        }
+
+        // 지운 루틴의 기록도 받는다. 지우기 전에 한 체크가 늦게 올라올 수 있다
+        fun record(input: RecordInput) {
+            val reject = { reason: RejectReason ->
+                rejected += Rejection.record(input.routineId.toString(), input.date.toString(), reason)
+            }
+            val at = correct(input.clientUpdatedAt) ?: return reject(RejectReason.INVALID)
+            // 어느 기기의 오늘도 받은 시각의 UTC+14 날짜보다 늦지 않다
+            if (input.date > SyncRules.latestRecordDate(receivedAt)) return reject(RejectReason.INVALID)
+            val routine = repo.findRoutine(input.routineId) ?: return reject(RejectReason.UNKNOWN_ROUTINE)
+            if (routine.accountId != accountId) return reject(RejectReason.INVALID)
+            val incoming = DayRecord(accountId, input.routineId, input.date, input.targetCount, input.count, at, version = 0)
+            val stored = repo.findRecord(accountId, input.routineId, input.date)
+            val merged = SyncMerge.record(stored, incoming, input.baseVersion) ?: return
+            repo.upsertRecord(merged.copy(version = ++version), receivedAt)
         }
 
         // 기기 시계 오차를 보정한 시각. 보정이 2000년보다 앞으로 밀면 믿을 수 없는 시각이라 그 행을 거절한다(null)

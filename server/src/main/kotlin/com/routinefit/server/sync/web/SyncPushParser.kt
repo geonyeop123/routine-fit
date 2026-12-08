@@ -1,6 +1,7 @@
 package com.routinefit.server.sync.web
 
 import com.routinefit.server.sync.application.PushInput
+import com.routinefit.server.sync.application.RecordInput
 import com.routinefit.server.sync.application.RejectReason
 import com.routinefit.server.sync.application.Rejection
 import com.routinefit.server.sync.application.RoutineInput
@@ -59,9 +60,17 @@ internal object SyncPushParser {
                 rejected += Rejection.schedule(element.string("routineId"), element.string("effectiveFrom"), RejectReason.INVALID)
             }
         }
+        val recordInputs = mutableListOf<RecordInput>()
+        for (element in records) {
+            val input = toRecord(element)
+            if (input != null) {
+                recordInputs += input
+            } else {
+                rejected += Rejection.record(element.string("routineId"), element.string("date"), RejectReason.INVALID)
+            }
+        }
         if (rejected.isNotEmpty()) logRejected(rejected)
-        // 기록 행은 아직 반영하지 않는다. 묶음 행 수에만 센다
-        return ParsedPush(PushInput(sentAt.toInstant(), routineInputs, scheduleInputs, emptyList()), rejected)
+        return ParsedPush(PushInput(sentAt.toInstant(), routineInputs, scheduleInputs, recordInputs), rejected)
     }
 
     // 요청 하나에 거절이 500개까지 나올 수 있어 묶음마다 한 줄만 찍는다. 이름 등 사용자 입력은 찍지 않는다
@@ -106,6 +115,18 @@ internal object SyncPushParser {
         val schedule = element.get("schedule")?.let(::parseSchedule) ?: return null
         val clientUpdatedAt = element.clientUpdatedAt() ?: return null
         return ScheduleInput(routineId, effectiveFrom, schedule, clientUpdatedAt)
+    }
+
+    // 날짜의 위쪽 한계(받은 시각의 UTC+14 날짜)는 받은 시각을 아는 서비스가 본다
+    private fun toRecord(element: JsonNode): RecordInput? {
+        if (!element.isObject) return null
+        val routineId = element.string("routineId")?.let(::parseUuid) ?: return null
+        val date = element.string("date")?.let(::parseDate) ?: return null
+        val count = element.int("count")?.takeIf { it in SyncRules.COUNT } ?: return null
+        val targetCount = element.int("targetCount")?.takeIf { it in SyncRules.TARGET_COUNT } ?: return null
+        val baseVersion = element.get("baseVersion")?.longOrNull()?.takeIf { it >= 0 } ?: return null
+        val clientUpdatedAt = element.clientUpdatedAt() ?: return null
+        return RecordInput(routineId, date, count, targetCount, baseVersion, clientUpdatedAt)
     }
 
     // {"type":"weekdays","days":[1..7]}. WeeklySchedule은 집합이라 겹친 요일을 조용히 합치므로 여기서 거절한다
@@ -178,6 +199,8 @@ internal object SyncPushParser {
 
     // 1.0이나 "1"은 받지 않는다. 정수 표기만 받는다
     private fun JsonNode.intOrNull(): Int? = takeIf { it.isIntegralNumber && it.canConvertToInt() }?.intValue()
+
+    private fun JsonNode.longOrNull(): Long? = takeIf { it.isIntegralNumber && it.canConvertToLong() }?.longValue()
 
     // UUID.fromString은 "1-1-1-1-1" 같은 줄인 표기도 받으므로 표준 표기로 되돌려 같은지 본다
     private fun parseUuid(text: String): UUID? =

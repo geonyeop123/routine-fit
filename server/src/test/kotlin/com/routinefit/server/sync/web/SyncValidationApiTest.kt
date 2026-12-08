@@ -168,6 +168,87 @@ class SyncValidationApiTest(
     }
 
     @Test
+    fun `기록의 횟수·목표 횟수·기준 버전이 범위 밖이거나 정수가 아니면 그 기록만 INVALID다`() {
+        listOf<(String) -> String>(
+            { id -> recordJson(id, count = -1) },
+            { id -> recordJson(id, count = 21) },
+            { id -> recordJson(id, count = "3") },
+            { id -> recordJson(id, count = 1.5) },
+            { id -> recordJson(id, count = null) },
+            { id -> recordJson(id, targetCount = 0) },
+            { id -> recordJson(id, targetCount = 21) },
+            { id -> recordJson(id, targetCount = "3") },
+            { id -> recordJson(id, baseVersion = -1) },
+            { id -> recordJson(id, baseVersion = "0") },
+            { id -> recordJson(id, baseVersion = 1.5) },
+            { id -> recordJson(id, baseVersion = null) },
+            { id -> recordJson(id, clientUpdatedAt = "2023-11-14T21:13:20") },
+            { id -> recordJson(id, clientUpdatedAt = "1999-12-31T23:59:59Z") },
+        ).forEach { bad -> assertOnlyRecordInvalid(TODAY, bad = bad) }
+    }
+
+    @Test
+    fun `기록 날짜가 형식이 틀리거나 2000년보다 이르거나 UTC+14 날짜보다 미래면 그 기록만 INVALID다`() {
+        // 받은 시각은 UTC 2023-11-14 22:13:20이라 UTC+14로는 2023-11-15다
+        listOf("2023/11/14", "2023-11-1", "2023-02-30", "+02023-11-14", "1999-12-31", "2023-11-16").forEach { date ->
+            assertOnlyRecordInvalid(date) { id -> recordJson(id, date = date) }
+        }
+    }
+
+    @Test
+    fun `기록 날짜는 받은 시각의 UTC+14 날짜까지 받는다`() {
+        val issued = client.createAnonymous()
+        val id = UUID.randomUUID().toString()
+
+        val response =
+            client.push(
+                issued.accessToken,
+                pushJson(routines = listOf(routineJson(id)), records = listOf(recordJson(id, date = "2023-11-15"))),
+            )
+
+        assertThat(response.body).isEqualTo(json("""{"version":2,"rejected":[]}"""))
+        assertThat(recordRow(jdbc, issued.accountId, id, "2023-11-15")).isNotNull()
+    }
+
+    @Test
+    fun `없는 루틴의 기록은 UNKNOWN_ROUTINE이다`() {
+        val issued = client.createAnonymous()
+        val missing = UUID.randomUUID().toString()
+
+        val response = client.push(issued.accessToken, pushJson(records = listOf(recordJson(missing))))
+
+        assertThat(response.body).isEqualTo(
+            json("""{"version":0,"rejected":[{"type":"record","routineId":"$missing","date":"$TODAY","reason":"UNKNOWN_ROUTINE"}]}"""),
+        )
+        assertThat(countRecords(jdbc, issued.accountId)).isEqualTo(0)
+    }
+
+    @Test
+    fun `다른 계정의 루틴에 단 기록은 INVALID이고 저장하지 않는다`() {
+        val owner = client.createAnonymous()
+        val other = client.createAnonymous()
+        val id = UUID.randomUUID().toString()
+        client.push(owner.accessToken, pushJson(routines = listOf(routineJson(id))))
+
+        val response = client.push(other.accessToken, pushJson(records = listOf(recordJson(id))))
+
+        assertThat(response.body).isEqualTo(
+            json("""{"version":0,"rejected":[{"type":"record","routineId":"$id","date":"$TODAY","reason":"INVALID"}]}"""),
+        )
+        assertThat(countRecords(jdbc, other.accountId)).isEqualTo(0)
+        assertThat(countRecords(jdbc, owner.accountId)).isEqualTo(0)
+        assertThat(syncVersion(jdbc, other.accountId)).isEqualTo(0)
+    }
+
+    @Test
+    fun `시계 보정이 기록 수정 시각을 2000년보다 앞으로 밀면 그 기록만 INVALID다`() {
+        // 기기 시계가 9999년이라 보정이 수천 년을 뺀다
+        assertOnlyRecordInvalid(TODAY, sentAt = "9999-01-01T00:00:00Z") { id ->
+            recordJson(id, clientUpdatedAt = "2000-01-01T00:00:00Z")
+        }
+    }
+
+    @Test
     fun `묶음 모양이 틀리면 400이고 아무것도 저장하지 않는다`() {
         val issued = client.createAnonymous()
         val routine = routineJson()
@@ -248,6 +329,31 @@ class SyncValidationApiTest(
             .isEqualTo(json("""{"version":1,"rejected":[{"type":"routine","id":"$badId","reason":"INVALID"}]}"""))
         assertThat(routineRow(jdbc, badId)).isNull()
         assertThat(routineRow(jdbc, good)).isNotNull()
+    }
+
+    // 루틴 하나와 틀린 기록·정상 기록(다른 날짜)을 한 push로 보내 틀린 기록만 거절되는지 본다. date는 응답에 돌아올 날짜다
+    private fun assertOnlyRecordInvalid(
+        date: String,
+        sentAt: String = SENT_AT,
+        bad: (String) -> String,
+    ) {
+        val issued = client.createAnonymous()
+        val id = UUID.randomUUID().toString()
+        val goodDate = "2023-11-10"
+        val body =
+            pushJson(
+                routines = listOf(routineJson(id, clientUpdatedAt = sentAt)),
+                records = listOf(bad(id), recordJson(id, date = goodDate, clientUpdatedAt = sentAt)),
+                sentAt = sentAt,
+            )
+
+        val response = client.push(issued.accessToken, body)
+
+        assertThat(response.body)
+            .withFailMessage("본문: %s 응답: %s", body, response.body)
+            .isEqualTo(json("""{"version":2,"rejected":[{"type":"record","routineId":"$id","date":"$date","reason":"INVALID"}]}"""))
+        assertThat(countRecords(jdbc, issued.accountId)).isEqualTo(1)
+        assertThat(recordRow(jdbc, issued.accountId, id, goodDate)).isNotNull()
     }
 
     private fun assertOnlyScheduleInvalid(schedule: Any) {

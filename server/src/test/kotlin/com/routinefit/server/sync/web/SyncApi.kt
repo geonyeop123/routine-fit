@@ -231,6 +231,46 @@ internal fun scheduleRow(
         }.optional()
         .orElse(null)
 
+internal fun countRecords(
+    jdbc: JdbcClient,
+    accountId: String,
+): Long =
+    jdbc
+        .sql("select count(*) from day_record where account_id = :id")
+        .param("id", UUID.fromString(accountId))
+        .query(Long::class.javaObjectType)
+        .single()
+
+internal data class RecordRow(
+    val count: Int,
+    val targetCount: Int,
+    val version: Long,
+    val clientUpdatedAt: Instant,
+)
+
+internal fun recordRow(
+    jdbc: JdbcClient,
+    accountId: String,
+    routineId: String,
+    date: String = TODAY,
+): RecordRow? =
+    jdbc
+        .sql(
+            "select count, target_count, version, client_updated_at from day_record " +
+                "where account_id = :accountId and routine_id = :routineId and date = :date",
+        ).param("accountId", UUID.fromString(accountId))
+        .param("routineId", UUID.fromString(routineId))
+        .param("date", LocalDate.parse(date))
+        .query { rs, _ ->
+            RecordRow(
+                count = rs.getInt("count"),
+                targetCount = rs.getInt("target_count"),
+                version = rs.getLong("version"),
+                clientUpdatedAt = rs.getObject("client_updated_at", OffsetDateTime::class.java).toInstant(),
+            )
+        }.optional()
+        .orElse(null)
+
 internal fun markDeleted(
     jdbc: JdbcClient,
     accountId: String,
