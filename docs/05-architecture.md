@@ -111,7 +111,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 | 기능 | 주요 API | 메모 |
 |---|---|---|
 | 계정·인증 | `POST /accounts/anonymous`, `POST /auth/kakao`, `POST /auth/apple`, `POST /auth/refresh`, `GET /accounts/me`, `DELETE /accounts/me`, `POST /auth/logout` | 7장 |
-| 동기화 | `POST /sync/push`, `GET /sync/pull?since={version}` | 6장 |
+| 동기화 | `POST /sync/push`, `GET /sync/pull?since={version}` | 요청·응답 모양과 합치기 규칙은 6장. 이벤트와 같이 Bearer 인증이고 계정이 없거나 삭제됐으면 401 |
 | 이벤트 | `POST /events` | 요청 `{platform, appVersion, events[≤100]}`, 응답 `{accepted, duplicates, rejected}`. 8장 |
 
 패키지는 기능별로 나눈다(`account`, `sync`, `event`). 멀티 모듈은 쓰지 않는다. **(제안)**
@@ -129,9 +129,9 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 | `account` | `id`, `status`(anonymous/linked/deleted), `sync_version`, `created_at` | `sync_version`은 이 계정의 마지막 변경 번호 |
 | `auth_identity` | `account_id`, `provider`(kakao/apple), `provider_user_id` | (provider, provider_user_id) 유일 |
 | `refresh_token` | `account_id`, `parent_id`, `token_hash`, `expires_at`, `used_at`, `retire_at` | 토큰은 해시만 저장한다. `parent_id`는 이 토큰을 만든 갱신에 쓰인 토큰으로, 회전 계보를 이룬다. `retire_at`이 지나면 거절한다 |
-| `routine` | `id`(앱이 만든 UUIDv7), `account_id`, `name`, `schedule`(jsonb), `slot`, `exact_time`, `source`, `recommend_id`, `short_name`, `original_name`, `original_schedule`, `completion_method`, `deleted`, `version`, `client_updated_at` | `schedule`은 `{"type":"weekdays","days":[1,3,5]}`. 이후의 주 N일은 `type`만 늘린다 |
-| `routine_schedule` | `routine_id`, `schedule`(jsonb), `effective_from`, `version`, `client_updated_at` | 주기를 바꿀 때마다 한 행. 그날의 예정 여부는 그날 유효한 주기로 계산한다 |
-| `day_record` | `account_id`, `date`, `routine_id`, `done`, `version`, `client_updated_at` | 체크하거나 풀 때만 행이 생긴다. 놓친 날은 행이 없다 |
+| `routine` | `id`(앱이 만든 UUIDv7), `account_id`, `name`, `target_count`(1..20), `short_name`, `original_name`, `original_schedule`(jsonb), `original_target_count`, `completion_method`(`manual`만), `deleted`, `deleted_on`, `version`, `client_updated_at`, `updated_at` | 현재 주기 열은 두지 않는다. 주기는 `routine_schedule` 한 곳에만 있고 가장 늦은 `effective_from` 행이 현재 주기다. `deleted_on`은 삭제한 날(기기 현지)로, `deleted`와 함께 있거나 함께 없다. 알림 시간대·정확한 시각·추천 id 열은 그 기능을 만들 때 널 허용 열로 더한다. **(제안)** |
+| `routine_schedule` | `routine_id`, `account_id`, `effective_from`, `schedule`(jsonb), `version`, `client_updated_at`, `updated_at` | 주기를 바꿀 때마다 한 행. (routine_id, effective_from)이 키다. `schedule`은 `{"type":"weekdays","days":[1,3,5]}`(ISO 요일 번호, 월=1..일=7)이고 이후의 주 N일은 `type`만 늘린다. `account_id`는 외래 키가 아니다(8장). 그날의 예정 여부는 그날 유효한 주기로 계산한다 |
+| `day_record` | `account_id`, `routine_id`, `date`, `target_count`, `count`, `version`, `client_updated_at`, `updated_at` | (account_id, routine_id, date)가 키다. `target_count`(1..20)는 그날 기록 당시의 목표 횟수, `count`(0..20)는 그날 한 횟수다. 체크하거나 풀 때만 행이 생긴다. 놓친 날은 행이 없고, 기록이 없으면 0회로 본다. `account_id`는 외래 키가 아니다(8장) |
 | `streak_ticket` | `account_id`, `week_start`(월요일), `used_date`, `version`, `client_updated_at` | (account_id, week_start) 유일. 한 주에 한 행 |
 | `routine_state` | `routine_id`, `simplify_declined_until`, `simplified_at`, `version`, `client_updated_at` | 간소화 거절·적용 상태. 놓친 횟수는 기록에서 다시 계산한다 |
 | `event` | `id`, `account_id`, `name`, `props`(jsonb), `occurred_at`, `local_date`(기기 현지 날짜), `received_at`, `platform`, `app_version` | `account_id`는 외래 키가 아니다. 계정 삭제 때 무작위 대체 id로 바뀌기 때문이다(8장) |
@@ -143,8 +143,45 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 1. 서버는 계정마다 `sync_version`을 하나 갖고, 행이 바뀔 때마다 1 올려 그 행의 `version`에 적는다.
 2. 앱은 "마지막으로 받은 버전"을 기억한다. `GET /sync/pull?since=120`은 버전 120보다 큰 행만 돌려준다.
 3. 앱은 바뀐 행을 `POST /sync/push`로 보낸다. 행마다 앱이 고친 시각(`client_updated_at`)이 들어간다.
-4. 서버는 행 단위로 비교해 `client_updated_at`이 더 늦은 쪽을 남긴다. 진 쪽은 버리고, 다음 pull에서 앱이 이긴 값을 받는다.
+4. 서버는 행 단위로 비교해 `client_updated_at`이 더 늦은 쪽을 남긴다. 진 쪽은 버리고, 다음 pull에서 앱이 이긴 값을 받는다. 날짜별 기록의 횟수만 아래 "기록 합치기"를 따른다.
 5. 삭제는 행을 지우지 않고 `deleted`로 표시한다.
+
+### push와 pull 계약
+
+`POST /sync/push`와 `GET /sync/pull`은 Bearer 인증이고 익명·로그인 계정이 같다. 위젯은 앱을 열지 않고 기록 한 줄만 올릴 수 있어야 하므로 세 배열(`routines`, `schedules`, `records`)은 모두 생략할 수 있다. **(제안)**
+
+| | 요청 | 응답 |
+|---|---|---|
+| push | `{sentAt, routines[], schedules[], records[]}`. 세 배열 합쳐 500행까지. 기록 행은 `{routineId, date, count, targetCount, baseVersion, clientUpdatedAt}` | `{version, rejected[]}`. `version`은 커밋 시점 계정의 `sync_version` |
+| pull | `since`(마지막으로 받은 버전. 빼면 0) | `{version, hasMore, routines[], schedules[], records[]}`. 행마다 `version`이 붙는다. 삭제된 루틴도 싣는다 |
+
+- 행 하나가 틀려도 묶음 전체를 실패시키지 않는다. 틀린 행은 `rejected`에 `{type, 키, reason}`으로 돌려주고 나머지는 처리한다. 그래야 앱·위젯 큐가 틀린 행 하나 때문에 영영 막히지 않는다. **(제안)**
+- `reason`은 둘이다. `INVALID`는 형식·범위 위반이나 다른 계정의 루틴 id라 다시 보내도 같으니 앱이 버린다. `UNKNOWN_ROUTINE`은 그 계정에 그 루틴이 아직 없는 것(위젯이 동기화 전의 루틴을 체크한 경우)이라 앱이 남겨 두고 루틴을 올린 뒤 다시 보낸다.
+- `rejected`에 없는 행은 반영됐거나 서버의 더 새 값에 진 것이다. 어느 쪽이든 앱은 그 행의 "보낼 것" 표시를 지우고 pull로 서버 값을 받는다.
+- 행 검증: 이름류(`name`·`shortName`·`originalName`)는 1..200자이고 공백만 있거나 NUL이 있으면 안 된다. `targetCount`·`originalTargetCount`는 1..20, `count`는 0..20, `completionMethod`는 `manual`이다. 날짜는 `yyyy-MM-dd`이고 2000년 이후여야 하며, 기록 날짜는 받은 시각의 UTC+14 날짜 이하여야 한다. `deleted=true`면 `deletedOn`이 있어야 하고 `false`면 없어야 한다. 이 값들은 서버가 내려보내는 값이 늘 범위 안이도록 하는 경계다. **(제안)**
+- 묶음 전체가 400(본문 `{"code":"INVALID_REQUEST"}`)인 경우: 본문이 객체가 아님, `sentAt`이 없거나 오프셋 있는 ISO-8601이 아님, 배열 자리에 배열이 아닌 값이 있음, 합계 501행 이상. `null` 배열은 빈 배열로 본다. `sentAt`과 `clientUpdatedAt`은 2000..9999년이어야 한다. `sentAt`이 범위 밖이면 묶음 전체가 400이고, `clientUpdatedAt`이 범위 밖이면 그 행만 `INVALID`다. **(제안)**
+- pull은 `version > since`인 행을 버전 순으로 한 페이지 최대 500개 준다. `hasMore=true`면 응답 `version`은 이번에 준 마지막 행의 버전이니 앱이 그 값으로 다시 부른다. 아니면 계정의 `sync_version`이다. `since`가 음수이거나 숫자가 아니면 400이다. 세 테이블을 한 `REPEATABLE READ` 읽기 트랜잭션에서 읽어, 문장 사이에 커밋이 끼어 커서를 건너뛰게 하지 않는다. **(제안)**
+
+### 기록 합치기
+
+두 기기가 같은 날을 오프라인으로 따로 체크하면 나중 수정만 남기는 것으로는 한쪽 횟수가 사라지고, 항상 큰 값을 남기면 되돌리기(-1)가 서버에 한 번 올라간 뒤에는 반영되지 않는다. 그래서 앱이 그 기록을 마지막으로 받은 `version`을 `baseVersion`으로 같이 보내고(받은 적 없으면 0), 서버가 이렇게 합친다. **(확정)**
+
+- 서버에 행이 없으면 넣는다.
+- `baseVersion`이 서버 행의 `version`과 같으면 같은 기기가 최신을 보고 이어서 고친 것이라 들어온 값을 그대로 쓴다(되돌리기 포함).
+- 다르면 다른 기기와 겹친 것이라 `count`는 큰 값, `target_count`는 나중 수정, `client_updated_at`은 큰 값을 남긴다.
+- 합친 결과가 서버 값과 같으면 쓰지 않고 버전도 올리지 않는다. 그래서 재전송은 아무것도 바꾸지 않는다.
+
+앱의 `baseVersion`이 서버 `version`보다 높아도 "같지 않음"이라 겹침으로 보고 큰 값을 남긴다. 한 push에 같은 키의 행이 둘이면 앞에서부터 차례로 합친다(두 번째 행은 첫 행의 결과와 합친다). **(제안)**
+
+응답이 유실된 뒤 같은 기기가 되돌리면 `baseVersion`이 어긋나 겹침으로 보고 큰 값이 남는다. 드문 경우라 받아들인다. **(제안)**
+
+루틴과 주기는 나중 수정이 이긴다. 들어온 시각이 서버 값보다 엄격히 늦을 때만 바꾼다. **(제안)**
+
+삭제는 시각과 상관없이 이기고 되돌리지 않는다. 한 번 `deleted=true`가 되면 더 늦은 수정도 `deleted`를 `false`로 바꾸지 못한다(이름 같은 다른 필드는 나중 수정이 이긴다). 두 기기가 다른 날 지웠으면 `deleted_on`은 이른 날이다. 앱에 되살리기 기능이 없고, 오프라인 이름 수정이 지운 루틴을 살리는 것을 막기 위해서다. **(제안)**
+
+### 버전 잠금
+
+push는 트랜잭션 시작에 `AccountService.lockForSync`로 계정 행을 `FOR UPDATE`로 잠그고, 커밋까지 쥔다. 바뀐 행마다 버전을 1씩 배정하고 끝에 `AccountService.advanceSyncVersion`으로 `sync_version`을 적는다. 한 계정의 push가 한 줄로 서므로 버전 순서가 커밋 순서와 같아지고, pull 커서가 늦게 커밋된 작은 번호를 건너뛰지 않는다. 같은 계정의 이벤트 수집(`FOR SHARE`)은 push가 끝날 때까지 잠깐 기다린다. 세 메서드는 부른 쪽 트랜잭션을 요구한다(`Propagation.MANDATORY`). **(제안)**
 
 "그날 예정이던 루틴과 완료 여부"(기획 저장소 #4 7장)는 행으로 미리 만들지 않고 계산한다. 그날 예정 여부는 `routine_schedule`에서 그날 유효한 주기로, 완료 여부는 `day_record`로 정한다. 행이 없으면 놓친 것이다. 앱을 열지 않은 날의 행을 누가 채울지, 기기 둘이 같은 날을 다르게 채우면 어떻게 할지를 따질 필요가 없어진다. 루틴을 지워도 주기 이력은 남겨 지난 기록을 계산할 수 있게 한다. **(제안)**
 
@@ -152,7 +189,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 
 이 앱의 데이터는 충돌이 드물다. 체크 기록은 (루틴, 날짜)마다 완료 여부 하나라서, 두 기기가 같은 날 같은 루틴을 다르게 체크한 경우만 부딪힌다. 루틴 이름을 두 기기에서 오프라인으로 동시에 고치는 경우는 나중 수정이 이긴다. 이 정도 손실은 받아들인다. **(제안)**
 
-기기 시계가 틀리면 `client_updated_at` 비교가 어긋난다. 서버가 받은 시각보다 5분 넘게 미래인 값은 서버 시각으로 바꾼다. **(제안)**
+기기 시계가 틀리면 `client_updated_at` 비교가 어긋난다. 5분 넘는 미래 시각을 받은 시각으로 바꾸면, 응답이 유실돼 다시 보낼 때마다 더 늦은 시각이 되어 매번 이기고 그 사이 다른 기기의 더 새 수정까지 덮는다. 그래서 push 요청에 기기의 보낸 시각 `sentAt`을 싣는다. `|sentAt - 받은 시각|`이 5분을 넘으면 기기 시계 오차로 보고, 그 요청의 모든 `clientUpdatedAt`에 `(받은 시각 - sentAt)`을 더한다. 오차는 재전송 사이에 거의 같아 보정된 시각이 안정되고, 실제로 먼저 한 수정은 실제로 진다. 보정 뒤에도 받은 시각 + 5분보다 늦은 시각은 받은 시각으로 자른다(안전장치). 이벤트 수집의 시각 보정(`occurredAt`을 받은 시각으로 바꿈)은 8장 그대로다. **(제안)**
 
 동기화 시점은 앱 시작, 앱이 앞으로 나올 때, 체크 직후(2초 묶음), 앱이 뒤로 갈 때다. 백그라운드 주기 동기화는 MVP에 넣지 않는다. **(제안)**
 
@@ -210,7 +247,7 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 - 앱은 2xx와 400을 받으면 보낸 묶음을 큐에서 지운다. 400은 다시 보내도 같은 결과이기 때문이다. 401·5xx·네트워크 오류면 큐에 남긴다.
 - 묶음 단위 값은 앱 빌드마다 고정이라 개발 중에 드러난다. 이벤트 하나가 틀렸다고 400을 주면 큐가 영원히 막히므로 그것만 거절한다.
 - 이벤트 이름은 목록이 아니라 형식만 본다. 앱이 새 이벤트를 먼저 보내도 서버 배포 없이 쌓인다.
-- `occurredAt`이 받은 시각보다 5분 넘게 미래면 받은 시각으로 바꾸고 `local_date`도 맞춘다. 빠른 기기 시계가 미래 코호트를 만들지 않게 한다(6장의 시계 보정과 같은 기준).
+- `occurredAt`이 받은 시각보다 5분 넘게 미래면 받은 시각으로 바꾸고 `local_date`도 맞춘다. 빠른 기기 시계가 미래 코호트를 만들지 않게 한다(6장 동기화의 `sentAt` 보정과는 따로 간다).
 - 같은 `id`는 한 행만 남긴다. 묶음 안의 중복도, 동시에 온 같은 묶음도 마찬가지다. 응답의 `duplicates`가 그 수다. DB 오류면 묶음 전체가 롤백되고 5xx가 되므로 다시 보내도 안전하다. 묶음은 `id` 순으로 넣어 겹치는 동시 요청의 교착을 막는다.
 - `platform`·`appVersion`은 묶음 단위다. 큐에 업데이트 전 이벤트가 남아 있으면 새 버전으로 기록되는 오차는 받아들인다.
 
@@ -231,13 +268,20 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 
 - 수집: 계정 행을 `FOR SHARE`로 잠근 뒤 상태를 보고 같은 트랜잭션에서 저장한다. 수집끼리는 서로 막지 않는다.
 - 삭제·합치기: 트랜잭션을 열고 그 안에서 `reassignAccount`를 부르고 `from` 계정의 상태를 바꾼다. `reassignAccount`는 옮기기 전에 `from` 계정 행을 `FOR UPDATE`로 잠근다(`AccountService.lockForMove`).
+- 동기화 push도 같은 계정 행을 `FOR UPDATE`로 먼저 잡는다(`AccountService.lockForSync`, 6장). 삭제·합치기(#9)와 같은 순서(계정 행 먼저)라 서로 교착하지 않고, push는 삭제·합치기와 한 줄로 선다.
 - 진행 중인 수집이 끝난 뒤에 옮기고, 옮긴 뒤 온 수집은 `deleted`를 보고 401이 된다.
 - 잠금은 커밋까지 이어져야 뜻이 있으므로 `reassignAccount`·`lockForMove`·`lockIfActive`는 부른 쪽 트랜잭션을 요구한다(`Propagation.MANDATORY`). 트랜잭션 없이 부르면 예외가 난다. 수집은 `EventService.record`가 트랜잭션을 연다.
 - `EventService`가 `AccountService`에 의존하므로, `reassignAccount`를 부르는 삭제·합치기 흐름(#9)은 `AccountService`가 아니라 `account.application`의 별도 클래스에 둔다. `AccountService`에 두면 순환 의존이 된다.
 
 ### 놓침률
 
-놓침률은 루틴·기록 테이블이 있어야 계산할 수 있다. #10에서 그 테이블과 함께 만든다. **(확정)**
+놓침률은 루틴·기록 테이블과 함께 #10에서 만든다. **(확정)**
+
+- 날짜별로 예정된 (루틴, 날짜) 수, 그중 놓친 수, 놓침률(%, 소수 첫째 자리)을 낸다.
+- 예정: 루틴 시작일(첫 `effective_from`) 이후이고, 삭제했다면 `deleted_on` 전이며, 그날 유효한 주기(그날 이전 가장 늦은 `effective_from` 행)가 그 요일을 포함하는 날. 주기나 목표를 바꿔도, 루틴을 지워도 지난 날의 예정 여부는 바뀌지 않는다. **(제안)**
+- 놓침: 예정인데 기록이 없거나 `count < target_count`. 지운 계정은 뺀다. **(제안)**
+- 확정 날짜만 낸다. 리텐션과 같이 UTC-12 기준 오늘보다 앞선 날이다. **(제안)**
+- 쿼리는 `server/metrics/miss_rate.sql`이고 사용법은 `server/metrics/README.md`에 있다. 테스트가 같은 파일을 그대로 실행한다.
 
 ## 9. 배포와 운영
 
