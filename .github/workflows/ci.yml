@@ -142,6 +142,13 @@ jobs:
       - run: bash scripts/test/run-all.sh
       - run: bash scripts/check-ignored-secrets.sh
 
+  # 공개 저장소에 들어가면 안 되는 내용(기획 저장소 링크, docs/work, 공용 IP)은 어느 파일에든 생길 수 있어 변경 감지 없이 항상 본다.
+  public-content:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/check-public-content.sh
+
   deploy:
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
@@ -159,7 +166,7 @@ jobs:
 
   ci-result:
     name: ci-result
-    needs: [changes, server, app, ios, scripts, deploy]
+    needs: [changes, server, app, ios, scripts, public-content, deploy]
     if: always()
     runs-on: ubuntu-latest
     steps:
