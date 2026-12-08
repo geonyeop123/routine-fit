@@ -1,5 +1,6 @@
 package com.routinefit
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -12,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.routinefit.root.AppGraph
@@ -44,7 +46,7 @@ fun App(graph: AppGraph) {
         val routineModel = remember(graph) { RoutineListModel(graph.routineRepository, scope) }
         val todayModel =
             remember(graph) { TodayModel(graph.routineRepository, graph.dayRecordRepository, graph.today, scope) }
-        var tab by remember { mutableStateOf(Tab.TODAY) }
+        var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
         Scaffold(
             bottomBar = {
                 NavigationBar {
@@ -59,9 +61,10 @@ fun App(graph: AppGraph) {
                 }
             },
         ) { padding ->
+            val content = Modifier.padding(padding).consumeWindowInsets(padding)
             when (tab) {
-                Tab.TODAY -> TodayScreen(todayModel, Modifier.padding(padding))
-                Tab.ROUTINES -> RoutineListScreen(routineModel, Modifier.padding(padding))
+                Tab.TODAY -> TodayScreen(todayModel, content)
+                Tab.ROUTINES -> RoutineListScreen(routineModel, content)
             }
         }
     }

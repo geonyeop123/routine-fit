@@ -193,6 +193,29 @@ class SqlDelightRoutineRepositoryTest {
             )
         }
 
+    @Test
+    fun updateWithSameTargetKeepsTodayRecordUntouched() =
+        runTest {
+            val db = openDb(create = true)
+            val repo = repo(db)
+            val records = SqlDelightDayRecordRepository(db, clock, StandardTestDispatcher(testScheduler))
+            val id = repo.create("스트레칭", mwf, TargetCount(3))
+            records.check(id, today, TargetCount(3))
+            val t0 = clock.current
+
+            clock.current = start + 7.seconds
+            repo.update(id, "새 이름", mwf, TargetCount(3))
+
+            assertEquals(
+                t0,
+                records
+                    .observe(today)
+                    .first()
+                    .single()
+                    .updatedAt,
+            )
+        }
+
     // 버전 1 스키마(target_count 없음)
     private fun createVersion1Table(driver: JdbcSqliteDriver) {
         driver.execute(

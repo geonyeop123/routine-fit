@@ -79,6 +79,7 @@ class SqlDelightRoutineRepository(
                     client_updated_at = now,
                     routine_id = id.value,
                     date = today().toString(),
+                    target_count_ = targetCount.value.toLong(),
                 )
             }
         }

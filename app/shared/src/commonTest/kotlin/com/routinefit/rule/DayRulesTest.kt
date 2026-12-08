@@ -24,6 +24,19 @@ class DayRulesTest {
     }
 
     @Test
+    fun logicalDateUsesLocalHourOnDstChangeDay() {
+        val newYork = TimeZone.of("America/New_York")
+        assertEquals(
+            LocalDate(2026, 3, 7),
+            logicalDate(Instant.parse("2026-03-08T03:30:00-04:00"), newYork, 4),
+        )
+        assertEquals(
+            LocalDate(2026, 3, 8),
+            logicalDate(Instant.parse("2026-03-08T04:00:00-04:00"), newYork, 4),
+        )
+    }
+
+    @Test
     fun isScheduledOnIncludedWeekday() {
         assertTrue(isScheduledOn(setOf(1, 3), LocalDate(2026, 3, 9)))
     }
