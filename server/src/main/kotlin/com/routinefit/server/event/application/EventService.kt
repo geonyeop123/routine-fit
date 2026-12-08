@@ -53,6 +53,20 @@ class EventService(
         return RecordResult(accepted = accepted, duplicates = events.size - accepted)
     }
 
+    /**
+     * from 계정의 이벤트를 모두 to 계정으로 옮기고 옮긴 행 수를 돌려준다.
+     * 다시 설치한 로그인 사용자가 새 코호트로 잡히지 않게 하는 용도다(로그인 합치기, 계정 삭제 때 무작위 대체 id로 바꾸기).
+     *
+     * 호출자(#9)는 from 계정 행을 FOR UPDATE로 잠그고 상태를 바꾼 같은 트랜잭션 안에서 이 메서드를 부른다.
+     * 그래야 진행 중인 수집(공유 잠금)이 끝난 뒤에 옮기고, 옮긴 뒤 온 수집은 삭제된 계정으로 401이 된다.
+     * 이 메서드는 계정 잠금을 잡지 않고 호출자의 트랜잭션에 합류한다.
+     */
+    @Transactional
+    fun reassignAccount(
+        from: UUID,
+        to: UUID,
+    ): Int = events.reassignAccount(from, to)
+
     // DB(timestamptz)가 마이크로초까지만 두므로 시각을 맞춘다
     private fun now(): Instant = Instant.now(clock).truncatedTo(ChronoUnit.MICROS)
 }

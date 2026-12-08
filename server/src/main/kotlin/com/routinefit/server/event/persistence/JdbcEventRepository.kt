@@ -4,6 +4,7 @@ import com.routinefit.server.event.domain.Event
 import com.routinefit.server.event.domain.EventRepository
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import java.util.UUID
 
 @Repository
 class JdbcEventRepository(
@@ -28,4 +29,15 @@ class JdbcEventRepository(
             .param("platform", event.platform.name.lowercase())
             .param("appVersion", event.appVersion)
             .update() == 1
+
+    // 잠금은 호출자 몫이다. 이 메서드는 계정 행을 잠그지 않는다
+    override fun reassignAccount(
+        from: UUID,
+        to: UUID,
+    ): Int =
+        jdbc
+            .sql("update event set account_id = :to where account_id = :from")
+            .param("from", from)
+            .param("to", to)
+            .update()
 }
