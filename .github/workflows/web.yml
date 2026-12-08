@@ -28,6 +28,10 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 페이지 시험
+        run: |
+          bash scripts/test/web-pages.test.sh
+          bash scripts/test/build-web.test.sh
       # 운영자 이름·연락처·시행일·호스팅 업체는 저장소에 두지 않고 github-pages 환경의 변수로 넣는다.
       - name: 페이지 빌드
         env:

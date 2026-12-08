@@ -58,7 +58,9 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cp "$web"/*.html "$tmp"/ 2>/dev/null || true
 if [ -f "$tmp/privacy.html" ]; then
-  sed -i 's/id="delete"/id="removed"/' "$tmp/privacy.html"
+  # macOS(BSD) sed에서도 돌도록 -i 대신 다른 파일로 쓴 뒤 옮긴다.
+  sed 's/id="delete"/id="removed"/' "$tmp/privacy.html" > "$tmp/privacy.edited"
+  mv "$tmp/privacy.edited" "$tmp/privacy.html"
   if check_pages "$tmp" >/dev/null; then
     echo "id=\"delete\"를 지운 복사본을 통과시켰다. 검사기가 절을 보지 않는다"
     fail=1
