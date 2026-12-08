@@ -23,13 +23,17 @@ internal object EventBatchParser {
 
     private val PLATFORMS = mapOf("ios" to Platform.IOS, "android" to Platform.ANDROID)
 
+    private const val NUL = '\u0000'
+
     fun parse(body: JsonNode): ParsedBatch {
         if (!body.isObject) throw InvalidEventBatchException()
         val events = body.get("events")
         if (events == null || !events.isArray || events.size() > EventRules.MAX_BATCH) throw InvalidEventBatchException()
         val platform = PLATFORMS[body.string("platform")] ?: throw InvalidEventBatchException()
         val appVersion = body.string("appVersion")
-        if (appVersion.isNullOrEmpty() || appVersion.length > EventRules.MAX_APP_VERSION_LENGTH) throw InvalidEventBatchException()
+        if (appVersion.isNullOrEmpty() || appVersion.length > EventRules.MAX_APP_VERSION_LENGTH || NUL in appVersion) {
+            throw InvalidEventBatchException()
+        }
 
         val accepted = mutableListOf<EventInput>()
         var rejected = 0
@@ -49,18 +53,32 @@ internal object EventBatchParser {
     private fun toInput(element: JsonNode): EventInput? {
         if (!element.isObject) return null
         val id = element.string("id")?.let(::parseUuid) ?: return null
+        // 이름 형식은 NUL을 포함하지 않는다
         val name = element.string("name")?.takeIf { EventRules.NAME.matches(it) } ?: return null
-        val occurredAt = element.string("occurredAt")?.let(::parseOffsetDateTime) ?: return null
+        val occurredAt =
+            element
+                .string("occurredAt")
+                ?.let(::parseOffsetDateTime)
+                ?.takeIf(EventRules::isWithinYears) ?: return null
         val props = element.get("props")
         val propsJson =
             when {
                 props == null || props.isNull -> "{}"
-                props.isObject -> props.toString()
+                props.isObject && !containsNul(props) -> props.toString()
                 else -> return null
             }
         if (propsJson.toByteArray(Charsets.UTF_8).size > EventRules.MAX_PROPS_BYTES) return null
         return EventInput(id, name, occurredAt, propsJson)
     }
+
+    // PostgreSQL은 text·jsonb 어디에도 NUL 문자를 받지 않는다. 키와 값을 끝까지 내려가며 본다
+    private fun containsNul(node: JsonNode): Boolean =
+        when {
+            node.isString -> NUL in node.stringValue()
+            node.isObject -> node.properties().any { (key, value) -> NUL in key || containsNul(value) }
+            node.isArray -> node.any(::containsNul)
+            else -> false
+        }
 
     private fun JsonNode.string(field: String): String? = get(field)?.takeIf { it.isString }?.stringValue()
 

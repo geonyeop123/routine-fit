@@ -3,11 +3,13 @@ package com.routinefit.server.event.web
 import com.routinefit.server.account.web.createAnonymous
 import com.routinefit.server.account.web.json
 import com.routinefit.server.support.IntegrationTest
+import com.routinefit.server.support.MutableClock
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.web.servlet.client.RestTestClient
+import java.time.Instant
 
 class EventValidationApiTest(
     @Autowired private val client: RestTestClient,
@@ -27,7 +29,7 @@ class EventValidationApiTest(
 
     @Test
     fun `이름이 형식에 맞지 않으면 그 이벤트만 거절한다`() {
-        listOf("AppActive", "1st_open", "app-active", "", "a".repeat(65)).forEach { name ->
+        listOf("AppActive", "1st_open", "app-active", "", "a".repeat(65), "app\u0000active").forEach { name ->
             assertOnlyInvalidRejected(eventJson(name = name))
         }
     }
@@ -36,6 +38,57 @@ class EventValidationApiTest(
     fun `오프셋 없는 시각은 그 이벤트만 거절한다`() {
         assertOnlyInvalidRejected(eventJson(occurredAt = "2023-11-15T07:13:20"))
         assertOnlyInvalidRejected(eventJson(occurredAt = "2023-11-15"))
+    }
+
+    @Test
+    fun `2000년보다 이른 시각은 그 이벤트만 거절한다`() {
+        assertOnlyInvalidRejected(eventJson(occurredAt = "1999-12-31T23:59:59.999999Z"))
+        // DB 범위를 넘는 값도 묶음 전체를 500으로 만들지 않고 그 이벤트만 거절한다
+        assertOnlyInvalidRejected(eventJson(occurredAt = "-999999999-01-01T00:00:00Z"))
+    }
+
+    @Test
+    fun `2000년 첫 순간부터 받고 아주 먼 미래는 받은 시각으로 바꿔 받는다`() {
+        val issued = client.createAnonymous()
+
+        val response =
+            client.postEvents(
+                issued.accessToken,
+                batchJson(
+                    listOf(
+                        eventJson(occurredAt = "2000-01-01T00:00:00Z"),
+                        eventJson(occurredAt = "+999999999-12-31T23:59:59Z"),
+                    ),
+                ),
+            )
+
+        assertThat(response.body).isEqualTo(json("""{"accepted":2,"duplicates":0,"rejected":0}"""))
+        assertThat(eventRows(jdbc, issued.accountId).map { it.occurredAt })
+            .containsExactly(Instant.parse("2000-01-01T00:00:00Z"), MutableClock.START)
+    }
+
+    @Test
+    fun `props 값에 NUL 문자가 있으면 그 이벤트만 거절한다`() {
+        // JSON 이스케이프 \u0000은 jsonb가 받지 않는다. 배열 안 문자열도 본다
+        assertOnlyInvalidRejected(eventJson(props = """{"k":"a\u0000b"}"""))
+        assertOnlyInvalidRejected(eventJson(props = """{"k":{"list":[1,"\u0000"]}}"""))
+    }
+
+    @Test
+    fun `props 키에 NUL 문자가 있으면 그 이벤트만 거절한다`() {
+        assertOnlyInvalidRejected(eventJson(props = """{"a\u0000":"v"}"""))
+        assertOnlyInvalidRejected(eventJson(props = """{"k":{"b\u0000":1}}"""))
+    }
+
+    @Test
+    fun `props 문자열에 NUL처럼 보이는 글자만 있으면 받아들인다`() {
+        val issued = client.createAnonymous()
+
+        // 역슬래시와 u0000 글자일 뿐 NUL 문자가 아니다
+        val response = client.postEvents(issued.accessToken, batchJson(listOf(eventJson(props = """{"k":"\\u0000"}"""))))
+
+        assertThat(response.body).isEqualTo(json("""{"accepted":1,"duplicates":0,"rejected":0}"""))
+        assertThat(eventRows(jdbc, issued.accountId).single().props).isEqualTo(json("""{"k":"\\u0000"}"""))
     }
 
     @Test

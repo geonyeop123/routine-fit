@@ -1,5 +1,6 @@
 package com.routinefit.server.event.web
 
+import com.routinefit.server.account.web.ApiResponse
 import com.routinefit.server.account.web.createAnonymous
 import com.routinefit.server.account.web.json
 import com.routinefit.server.support.IntegrationTest
@@ -54,23 +55,48 @@ class EventDedupApiTest(
     fun `같은 묶음을 동시에 두 번 보내면 accepted 합이 n이고 행은 n개다`() {
         val issued = client.createAnonymous()
         val batch = batchJson(List(5) { eventJson() })
+
+        val responses = postConcurrently(issued.accessToken, listOf(batch, batch))
+
+        assertThat(responses.map { it.status }).containsExactly(200, 200)
+        assertThat(responses.sumOf { it.body["accepted"].asInt() }).isEqualTo(5)
+        assertThat(responses.sumOf { it.body["duplicates"].asInt() }).isEqualTo(5)
+        assertThat(countEvents(jdbc, issued.accountId)).isEqualTo(5)
+    }
+
+    @Test
+    fun `겹치는 id를 반대 순서로 동시에 보내도 둘 다 200이고 행은 n개다`() {
+        // 순서가 엇갈리면 서로 상대가 넣은 행을 기다리는 교착이 생길 수 있다. 한 번에 안 걸릴 수 있어 여러 번 돌린다
+        repeat(3) {
+            val issued = client.createAnonymous()
+            val events = List(100) { eventJson() }
+
+            val responses =
+                postConcurrently(issued.accessToken, listOf(batchJson(events), batchJson(events.reversed())))
+
+            assertThat(responses.map { it.status }).withFailMessage("응답: %s", responses).containsExactly(200, 200)
+            assertThat(responses.sumOf { it.body["accepted"].asInt() }).isEqualTo(100)
+            assertThat(countEvents(jdbc, issued.accountId)).isEqualTo(100)
+        }
+    }
+
+    // 모든 요청이 준비된 뒤 한꺼번에 출발시킨다
+    private fun postConcurrently(
+        accessToken: String,
+        bodies: List<String>,
+    ): List<ApiResponse> {
         val start = CountDownLatch(1)
-        val executor = Executors.newFixedThreadPool(2)
+        val executor = Executors.newFixedThreadPool(bodies.size)
         try {
             val futures =
-                List(2) {
+                bodies.map { body ->
                     CompletableFuture.supplyAsync({
                         start.await()
-                        client.postEvents(issued.accessToken, batch)
+                        client.postEvents(accessToken, body)
                     }, executor)
                 }
             start.countDown()
-            val responses = futures.map { it.get(30, TimeUnit.SECONDS) }
-
-            assertThat(responses.map { it.status }).containsExactly(200, 200)
-            assertThat(responses.sumOf { it.body["accepted"].asInt() }).isEqualTo(5)
-            assertThat(responses.sumOf { it.body["duplicates"].asInt() }).isEqualTo(5)
-            assertThat(countEvents(jdbc, issued.accountId)).isEqualTo(5)
+            return futures.map { it.get(30, TimeUnit.SECONDS) }
         } finally {
             executor.shutdownNow()
         }

@@ -52,6 +52,12 @@ class EventBatchRejectApiTest(
     }
 
     @Test
+    fun `appVersion에 NUL 문자가 있으면 400`() {
+        // text 열이 NUL을 받지 않으므로 저장 단계의 500이 되기 전에 막는다
+        assertBatchRejected(batchJson(listOf(eventJson()), appVersion = "1.0\u0000"))
+    }
+
+    @Test
     fun `이벤트가 100개면 모두 받는다`() {
         val issued = client.createAnonymous()
 

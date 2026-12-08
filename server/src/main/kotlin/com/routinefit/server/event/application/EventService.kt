@@ -32,8 +32,9 @@ class EventService(
 
         // 받은 시각은 한 번 읽어 묶음 전체에 쓴다
         val receivedAt = now()
+        // 겹치는 id를 다른 순서로 넣는 동시 요청이 서로의 행을 기다리는 교착을 막으려고 id 순으로 넣는다(같은 id는 앞선 것이 먼저)
         val accepted =
-            events.count { input ->
+            events.sortedBy { it.id }.count { input ->
                 val occurrence = EventRules.occurrence(input.occurredAt, receivedAt)
                 this.events.insertIfAbsent(
                     Event(
