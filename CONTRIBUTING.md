@@ -56,6 +56,7 @@
 |---|---|---|
 | 서버 운영 값(DB 비밀번호, JWT 키, 카카오·Apple 키) | 운영 서버의 `.env`, GitHub Actions secrets | `.env`, `.env.*`, `*.env`, `*.pem`, `*.key` 무시. `application.yaml`에는 `${ENV}` 참조만 둔다. 서버를 로컬에서 띄우려면 32바이트 이상의 `JWT_SECRET` 환경 변수가 필요하고, 짧으면 서버가 뜨지 않는다. 테스트는 `server/src/test/resources/config/application.yaml`의 테스트 전용 값을 쓴다 |
 | 배포 설정(SSH 키·서버 주소) | GitHub `production` 환경: secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, vars `DEPLOY_DOMAIN`, `DEPLOY_PATH`, `DEPLOY_SSH_PORT` | 값은 저장소에 두지 않는다. 설정 방법은 `deploy/README.md` |
+| 약관 웹 값(운영자 이름, 연락처, 시행일, 호스팅 업체) | GitHub `github-pages` 환경 vars `LEGAL_OPERATOR_NAME`, `LEGAL_CONTACT_EMAIL`, `LEGAL_EFFECTIVE_DATE`, `LEGAL_HOSTING_PROVIDER` | html에는 `{{LEGAL_*}}` 자리표시자만 둔다. 값이 비면 `web/build.sh`가 실패한다. 설정 방법은 `web/README.md` |
 | 서버 배포 값(DB 비밀번호, JWT 서명 키, R2 키) | 서버의 `deploy/.env` | `.env`는 무시한다. 템플릿은 `deploy/.env.example` |
 | 로컬 개발 DB | `server/compose.yaml`의 `routinefit` 값 | 로컬 전용 값이라 커밋한다 |
 | Android 서명 키 | 로컬·Actions secrets | `*.jks`, `*.keystore`, `keystore.properties` 무시 |
@@ -77,6 +78,7 @@
 - 서버 운영 정보(호스트 업체, 서버 주소·계정, 운영비)를 쓰지 않는다. 코드에 필요한 것(이미지 아키텍처, 배포 절차, secret 이름)만 쓴다. 서버 주소는 Actions secrets와 서버의 `deploy/.env`에 둔다. **(검사: 공용 IP 주소. 업체·비용은 판단)**
 - 일정(날짜), 사업·수익 정보, 회사·개인 정보를 쓰지 않는다. 이슈·PR·마일스톤도 같다. **(판단)**
 - 이슈 본문의 편집 이력은 GitHub에 공개로 남는다. 처음부터 쓰지 않는다. **(판단)**
+- 앱·서버가 수집하거나 저장하는 항목(이벤트와 그 값, 테이블 열, 외부 서비스)을 바꾸면 같은 PR에서 `web/privacy.html`을 고친다. 방침과 실제 수집이 어긋나면 스토어 심사와 법을 어긴다. **(판단)**
 
 ## 코드 규칙
 
@@ -127,7 +129,7 @@ for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스�
 
 검사로 만든 규칙에는 모두 위반 예제와, 그 예제를 잡아내는 테스트가 있다. 문서로만 있는 규칙은 **(판단)** 으로 표시한다.
 
-CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts`, `public-content`, `deploy` 작업은 `ci-result` 하나로 모이고(`public-content`는 변경 감지 없이 항상 돈다), `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
+CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. 약관 웹 배포는 `.github/workflows/web.yml`이 따로 맡는다(필수 검사 아님). `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts`, `public-content`, `deploy` 작업은 `ci-result` 하나로 모이고(`public-content`는 변경 감지 없이 항상 돈다), `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
 
 - 검사를 우회하지 않는다(억제 주석, 검사 끄기, 예외 경로 추가). 검사가 맞지 않으면 아래처럼 규칙과 검사를 고친다.
 - 규칙을 더하거나 바꿀 때는 원본(이 문서나 `docs/05-architecture.md`)을 같은 PR에서 고치고, PR 본문에 이유를 적는다. `AGENTS.md`에는 에이전트가 모르면 자주 틀릴 판단만 옮긴다.

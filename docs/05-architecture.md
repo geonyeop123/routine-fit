@@ -37,7 +37,7 @@
 | 서버 | Spring Boot 4 + Kotlin, JDK 21 **(제안)** | Spring Boot 4.0은 2025-11에 나왔다. |
 | DB 접근 | Spring `JdbcClient` + Flyway **(제안)** | 동기화 쿼리("버전 N 이후 변경")를 SQL로 직접 쓰는 편이 읽기 쉽다 |
 | DB | PostgreSQL 17 **(제안)** | 이벤트 속성은 `jsonb` |
-| 약관 웹 | 정적 HTML, Cloudflare Pages나 GitHub Pages **(제안)** | 관리자 대시보드는 출시 후에 정한다 |
+| 약관 웹 | 정적 HTML, GitHub Pages **(확정)** | 같은 저장소의 Actions로 배포해 계정·토큰이 더 필요 없다. 운영자 연락처는 배포 때 환경 변수로 넣는다(`web/README.md`). 관리자 대시보드는 출시 후에 정한다 |
 
 ## 2. 전체 구조
 
@@ -57,7 +57,7 @@
 │ PostgreSQL                                       │
 │ 매일 pg_dump ──────────────▶ 외부 저장소 (R2 등)  │
 └──────────────────────────────────────────────────┘
-약관 웹: 정적 페이지 (Cloudflare Pages 등)
+약관 웹: 정적 페이지 (GitHub Pages)
 ```
 
 ### 판정 원칙
