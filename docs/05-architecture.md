@@ -112,7 +112,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 |---|---|---|
 | 계정·인증 | `POST /accounts/anonymous`, `POST /auth/kakao`, `POST /auth/apple`, `POST /auth/refresh`, `GET /accounts/me`, `DELETE /accounts/me`, `POST /auth/logout` | 7장 |
 | 동기화 | `POST /sync/push`, `GET /sync/pull?since={version}` | 6장 |
-| 이벤트 | `POST /events` (배열) | 8장 |
+| 이벤트 | `POST /events` | 요청 `{platform, appVersion, events[≤100]}`, 응답 `{accepted, duplicates, rejected}`. 8장 |
 
 패키지는 기능별로 나눈다(`account`, `sync`, `event`). 멀티 모듈은 쓰지 않는다. **(제안)**
 
@@ -134,7 +134,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 | `day_record` | `account_id`, `date`, `routine_id`, `done`, `version`, `client_updated_at` | 체크하거나 풀 때만 행이 생긴다. 놓친 날은 행이 없다 |
 | `streak_ticket` | `account_id`, `week_start`(월요일), `used_date`, `version`, `client_updated_at` | (account_id, week_start) 유일. 한 주에 한 행 |
 | `routine_state` | `routine_id`, `simplify_declined_until`, `simplified_at`, `version`, `client_updated_at` | 간소화 거절·적용 상태. 놓친 횟수는 기록에서 다시 계산한다 |
-| `event` | `id`, `account_id`, `name`, `props`(jsonb), `occurred_at`, `received_at`, `platform`, `app_version` | 계정 삭제 때 `account_id`를 무작위 대체 id로 바꾼다(8장) |
+| `event` | `id`, `account_id`, `name`, `props`(jsonb), `occurred_at`, `local_date`(기기 현지 날짜), `received_at`, `platform`, `app_version` | `account_id`는 외래 키가 아니다. 계정 삭제 때 무작위 대체 id로 바뀌기 때문이다(8장) |
 
 ## 6. 동기화
 
@@ -197,6 +197,45 @@ iOS는 로컬 알림을 띄울 때 앱 코드가 돌지 않아 "떴는지"를 �
 D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 #3, 대시보드는 출시 후).
 
 계정을 삭제하면 그 계정의 이벤트에 있던 `account_id`를 무작위 대체 id 하나로 모두 바꾼다. 어느 계정이었는지 잇는 표는 남기지 않는다. 같은 사람의 이벤트끼리는 묶여 있어 리텐션 코호트가 바뀌지 않고, 누구였는지는 알 수 없다. 개인정보처리방침(#12)에 이 처리를 적는다. **(확정)**
+
+### 수집 규칙
+
+`POST /events`는 Bearer 토큰이 필요하다. 토큰의 계정이 없거나 `deleted`면 401이다. 요청은 두 단계로 거른다. **(제안)**
+
+| 구분 | 경우 | 결과 |
+|---|---|---|
+| 묶음 전체 | JSON이 깨짐, `events`가 배열이 아님, 101개 이상, `platform`이 ios·android가 아님, `appVersion`이 비었거나 32자 초과 또는 NUL 문자 포함 | 400 `INVALID_REQUEST`, 아무것도 저장하지 않는다 |
+| 이벤트 하나 | `id`가 UUID가 아님, `name`이 `^[a-z][a-z0-9_]{0,63}$`가 아님, `occurredAt`이 오프셋 있는 ISO-8601이 아니거나 2000년 이전, `props`가 객체가 아니거나 NUL 문자를 포함하거나 직렬화 4096바이트 초과 | 그 이벤트만 `rejected`로 세고 나머지는 저장한다 |
+
+- 앱은 2xx와 400을 받으면 보낸 묶음을 큐에서 지운다. 400은 다시 보내도 같은 결과이기 때문이다. 401·5xx·네트워크 오류면 큐에 남긴다.
+- 묶음 단위 값은 앱 빌드마다 고정이라 개발 중에 드러난다. 이벤트 하나가 틀렸다고 400을 주면 큐가 영원히 막히므로 그것만 거절한다.
+- 이벤트 이름은 목록이 아니라 형식만 본다. 앱이 새 이벤트를 먼저 보내도 서버 배포 없이 쌓인다.
+- `occurredAt`이 받은 시각보다 5분 넘게 미래면 받은 시각으로 바꾸고 `local_date`도 맞춘다. 빠른 기기 시계가 미래 코호트를 만들지 않게 한다(6장의 시계 보정과 같은 기준).
+- 같은 `id`는 한 행만 남긴다. 묶음 안의 중복도, 동시에 온 같은 묶음도 마찬가지다. 응답의 `duplicates`가 그 수다. DB 오류면 묶음 전체가 롤백되고 5xx가 되므로 다시 보내도 안전하다. 묶음은 `id` 순으로 넣어 겹치는 동시 요청의 교착을 막는다.
+- `platform`·`appVersion`은 묶음 단위다. 큐에 업데이트 전 이벤트가 남아 있으면 새 버전으로 기록되는 오차는 받아들인다.
+
+### 리텐션 정의
+
+쿼리는 `server/metrics/retention.sql`이다. 실행 방법은 `server/metrics/README.md`에 있다. **(제안)**
+
+- **코호트**: 계정마다 가장 이른 `first_open`의 `local_date`. 재설치나 합쳐진 계정으로 `first_open`이 여러 번 와도 가장 이른 하나만 쓴다.
+- **활동일**: `app_active` 또는 `routine_checked`가 있는 `local_date`. 위젯 체크도 `routine_checked`로 오므로 출처는 보지 않는다.
+- **Dn**: 코호트 날짜 + N일에 활동일이 있는 계정 수다. 그날 정확히 센다(N일 안에 한 번이라도가 아니다).
+- **확정 시점**: 활동일이 기기 현지 날짜라서, 그 날짜가 모든 시간대에서 끝난 뒤에만 값을 낸다. 가장 늦게 하루가 끝나는 UTC-12 기준 오늘보다 앞선 날짜만 확정이고, 아직이면 null이다(0과 구분한다). 서울 기준으로 잡으면 미주 사용자의 D1이 끝나기 전에 0으로 확정된다.
+
+### 재설치 합치기와 계정 잠금
+
+로그인 사용자가 앱을 다시 설치하면 새 익명 계정 A2가 `first_open`을 보낸다. A2의 이벤트가 남으면 A2가 하루 만에 이탈한 새 코호트로 잡힌다. 로그인으로 기존 계정 A1에 이어질 때 `EventService.reassignAccount(from, to)`로 A2의 이벤트를 A1로 옮긴다. 그러면 A1의 원래 코호트가 유지된다. 계정 삭제의 무작위 대체 id 교체도 `to`에 무작위 UUID를 넣어 같은 함수를 쓴다. 호출은 계정 삭제·로그인 연결 작업(#9)이 맡는다. **(제안)**
+
+삭제·합치기와 수집이 겹쳐도 이벤트가 옛 계정 id로 새로 생기지 않게 계정 행 잠금으로 순서를 정한다. **(제안)**
+
+- 수집: 계정 행을 `FOR SHARE`로 잠근 뒤 상태를 보고 같은 트랜잭션에서 저장한다. 수집끼리는 서로 막지 않는다.
+- 삭제·합치기: `from` 계정 행을 `FOR UPDATE`로 잠그고 상태를 바꾼 같은 트랜잭션에서 `reassignAccount`를 부른다. `reassignAccount`는 잠금을 잡지 않는다.
+- 진행 중인 수집이 끝난 뒤에 옮기고, 옮긴 뒤 온 수집은 `deleted`를 보고 401이 된다.
+
+### 놓침률
+
+놓침률은 루틴·기록 테이블이 있어야 계산할 수 있다. #10에서 그 테이블과 함께 만든다. **(확정)**
 
 ## 9. 배포와 운영
 
