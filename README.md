@@ -58,6 +58,7 @@ iOS 테스트는 키체인 때문에 부팅된 시뮬레이터에서 돌린다. 
 
 - [아키텍처](docs/05-architecture.md)
 - [기여 가이드](CONTRIBUTING.md): 브랜치, 커밋, PR, 비밀값 규칙
+- [지표 쿼리](server/metrics/): 리텐션 SQL과 실행 방법
 
 ## 라이선스
 
