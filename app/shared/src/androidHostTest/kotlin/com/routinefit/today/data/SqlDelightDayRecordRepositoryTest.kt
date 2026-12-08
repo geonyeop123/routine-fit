@@ -170,7 +170,7 @@ class SqlDelightDayRecordRepositoryTest {
 
             RoutineFitDatabase.Schema.migrate(driver, 2, RoutineFitDatabase.Schema.version)
 
-            val repo = SqlDelightRoutineRepository(RoutineFitDatabase(driver), clock, StandardTestDispatcher(testScheduler))
+            val repo = SqlDelightRoutineRepository(RoutineFitDatabase(driver), clock, StandardTestDispatcher(testScheduler)) { day }
             val migrated = repo.observe().first().single()
             assertEquals("스트레칭", migrated.name)
             assertEquals(TargetCount(4), migrated.targetCount)

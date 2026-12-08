@@ -8,11 +8,16 @@ import com.routinefit.account.createAuthenticatedClient
 import com.routinefit.data.db.RoutineFitDatabase
 import com.routinefit.routine.RoutineRepository
 import com.routinefit.routine.data.SqlDelightRoutineRepository
+import com.routinefit.rule.logicalDate
+import com.routinefit.today.DayRecordRepository
+import com.routinefit.today.data.SqlDelightDayRecordRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 
 /**
@@ -36,13 +41,26 @@ class AppGraph(
     val authenticatedClient: HttpClient =
         createAuthenticatedClient(engine, baseUrl, accountSession) { requestTimeout() }
 
+    private val clock: Clock = Clock.System
+    private val db = RoutineFitDatabase(driver)
+
+    /** 지금의 논리 날짜. 하루는 [DAY_START_HOUR]시에 시작한다. */
+    val today: () -> LocalDate = { logicalDate(clock.now(), TimeZone.currentSystemDefault(), DAY_START_HOUR) }
+
     val routineRepository: RoutineRepository =
         SqlDelightRoutineRepository(
-            db = RoutineFitDatabase(driver),
-            clock = Clock.System,
+            db = db,
+            clock = clock,
             dispatcher = Dispatchers.Default,
+            today = today,
         )
+
+    val dayRecordRepository: DayRecordRepository =
+        SqlDelightDayRecordRepository(db = db, clock = clock, dispatcher = Dispatchers.Default)
 }
+
+/** 하루가 시작되는 시각(시). 이 시각 전의 기록은 전날로 센다. */
+const val DAY_START_HOUR = 4
 
 /** 로컬 DB 파일 이름. Android·iOS 진입점이 드라이버를 만들 때 쓴다. */
 const val DATABASE_NAME = "routinefit.db"
