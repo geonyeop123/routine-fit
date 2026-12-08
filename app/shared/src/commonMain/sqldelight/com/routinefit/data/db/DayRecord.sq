@@ -1,0 +1,23 @@
+CREATE TABLE day_record (
+  routine_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  target_count INTEGER NOT NULL,
+  done_count INTEGER NOT NULL,
+  client_updated_at INTEGER NOT NULL,
+  PRIMARY KEY (routine_id, date)
+);
+
+selectByDate:
+SELECT * FROM day_record WHERE date = ? ORDER BY routine_id;
+
+selectOne:
+SELECT * FROM day_record WHERE routine_id = ? AND date = ?;
+
+-- 이 프로젝트의 SQLDelight 방언(SQLite 3.18)은 ON CONFLICT DO UPDATE를 못 읽어 REPLACE를 쓴다.
+-- REPLACE는 행을 지우고 다시 넣으므로 열을 더하면 여기에 모든 열을 넣어야 한다.
+upsert:
+INSERT OR REPLACE INTO day_record (routine_id, date, target_count, done_count, client_updated_at)
+VALUES (?, ?, ?, ?, ?);
+
+updateTarget:
+UPDATE day_record SET target_count = ?, client_updated_at = ? WHERE routine_id = ? AND date = ? AND target_count != ?;

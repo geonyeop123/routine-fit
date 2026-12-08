@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
@@ -19,11 +20,13 @@ import kotlin.uuid.Uuid
 import com.routinefit.data.db.Routine as RoutineRow
 
 class SqlDelightRoutineRepository(
-    db: RoutineFitDatabase,
+    private val db: RoutineFitDatabase,
     private val clock: Clock,
     private val dispatcher: CoroutineDispatcher,
+    private val today: () -> LocalDate,
 ) : RoutineRepository {
     private val queries = db.routineQueries
+    private val dayRecordQueries = db.dayRecordQueries
 
     override fun observe(): Flow<List<Routine>> =
         queries
@@ -60,14 +63,25 @@ class SqlDelightRoutineRepository(
         targetCount: TargetCount,
     ) {
         withContext(dispatcher) {
-            queries.update(
-                name = name,
-                schedule_type = ScheduleCodec.type(schedule),
-                schedule_days = ScheduleCodec.days(schedule),
-                target_count = targetCount.value.toLong(),
-                client_updated_at = clock.now().toEpochMilliseconds(),
-                id = id.value,
-            )
+            val now = clock.now().toEpochMilliseconds()
+            db.transaction {
+                queries.update(
+                    name = name,
+                    schedule_type = ScheduleCodec.type(schedule),
+                    schedule_days = ScheduleCodec.days(schedule),
+                    target_count = targetCount.value.toLong(),
+                    client_updated_at = now,
+                    id = id.value,
+                )
+                // 오늘 기록의 목표만 맞춘다. 지난 날 기록은 그날 기준으로 굳어 있다.
+                dayRecordQueries.updateTarget(
+                    target_count = targetCount.value.toLong(),
+                    client_updated_at = now,
+                    routine_id = id.value,
+                    date = today().toString(),
+                    target_count_ = targetCount.value.toLong(),
+                )
+            }
         }
     }
 
