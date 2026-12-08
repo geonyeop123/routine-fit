@@ -1,6 +1,6 @@
 # 기여 가이드
 
-이 저장소의 브랜치, 커밋, PR, 비밀값, 코드 규칙을 적는다.
+이 저장소의 브랜치, 커밋, PR, 비밀값, 공개 범위, 코드 규칙을 적는다. 규칙의 원본은 이 문서다. `AGENTS.md`는 에이전트에게 빨리 알려주는 사본이라 지워도 이 문서와 검사만으로 같은 규칙이 지켜져야 한다.
 
 ## 1. 브랜치 전략
 
@@ -68,17 +68,36 @@
 - 저장소에서 secret scanning과 push protection을 켰다. 다만 GitHub가 막는 것은 알려진 제공자의 토큰 형식(AWS, GitHub 토큰 등)뿐이다. DB 비밀번호, JWT 키, 카카오 키 같은 값은 걸러지지 않으므로 무시 규칙과 리뷰로 막는다.
 - Dependabot 취약점 알림과 비공개 취약점 신고를 켰다.
 
+## 5. 공개 저장소
+
+이 저장소는 공개다. 기획(아이템, 시장, BM, 로드맵, 기능 명세)과 운영 정보는 비공개 기획 저장소에 둔다. **(검사)** 는 `scripts/check-public-content.sh`가 막고, **(판단)** 은 쓰는 사람이 지킨다.
+
+- 비공개 문서는 이름으로만 가리키고 링크하지 않는다. 예: "기획 저장소 #23", "호스팅 문서(비공개)". **(검사: 기획 저장소 링크)**
+- 작업별 설계·완료 기준·계획 같은 기록 문서를 이 저장소에 만들지 않는다. PR 본문에 왜·무엇·테스트를 쓴다. **(검사: `docs/work/`)**
+- 서버 운영 정보(호스트 업체, 서버 주소·계정, 운영비)를 쓰지 않는다. 코드에 필요한 것(이미지 아키텍처, 배포 절차, secret 이름)만 쓴다. 서버 주소는 Actions secrets와 서버의 `deploy/.env`에 둔다. **(검사: 공용 IP 주소. 업체·비용은 판단)**
+- 일정(날짜), 사업·수익 정보, 회사·개인 정보를 쓰지 않는다. 이슈·PR·마일스톤도 같다. **(판단)**
+- 이슈 본문의 편집 이력은 GitHub에 공개로 남는다. 처음부터 쓰지 않는다. **(판단)**
+
 ## 코드 규칙
 
-같은 지적이 두 번 나오면 문서가 아니라 검사(lint·구조 테스트)로 만든다. 기존 코드를 한꺼번에 고치지 않고 새 위반부터 막는다.
+규칙은 아래 다섯 자리 중 위에서부터 막을 수 있는 곳에 둔다. 에이전트를 믿을 수 있게 만드는 장치를 믿을 만한 순서로 놓은 것이다(Lauren Tan, "All Code Is Slop (Except Mine)", AI Engineer).
 
-로컬 명령은 다음과 같다.
+| 순서 | 자리 | 루틴핏에서 |
+|---|---|---|
+| 1 | 코드베이스: API·구조로 실수를 못 하게 | 기능별 패키지, `@Realtime`, `Clock` 주입, `deploy/` 구성 |
+| 2 | 정적 분석: lint·타입·컴파일러·구조 테스트 | 아래 검사 표 |
+| 3 | 검증: 테스트, 실행 증거 | 서버 테스트, 배포 스택·백업 복구 시험 |
+| 4 | 문서: 판단이 필요한 것만 | 이 문서의 **(판단)** 규칙, `docs/05-architecture.md` |
+| 5 | 사람 리뷰 | PR 본문(왜·무엇·테스트)과 검증 결과 |
+
+- 같은 지적이 두 번 나오면 문서가 아니라 1~3번 자리로 옮긴다. 기존 코드를 한꺼번에 고치지 않고 새 위반부터 막는다.
+- 검사의 실패 메시지에는 무엇이 틀렸는지와 고치는 방법을 함께 적는다. 문서를 읽지 않은 에이전트도 메시지만으로 고칠 수 있어야 한다.
+
+로컬에서는 한 명령으로 돌린다. 서버 lint, 앱 lint, 스크립트 자체 테스트, 비밀값 무시 규칙, 공개 내용 검사를 모두 돌리고 결과를 요약한다. Android SDK 위치가 없으면 흔한 설치 경로를 찾아 쓴다.
 
 ```bash
-./server/gradlew -p server lint   # 서버
-./app/gradlew -p app lint         # 앱
-bash scripts/test/run-all.sh      # 스크립트 자체 테스트
-for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스택 시험(Docker 필요)
+bash scripts/check.sh
+for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스택 시험(Docker 필요, deploy/를 바꿨을 때)
 ```
 
 `./app/gradlew -p app lint`는 Android Lint(AGP 기본 lint 태스크)도 함께 돌린다.
@@ -91,7 +110,8 @@ for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스�
 | 컴파일 경고 | 서버, 앱(Android) | 경고가 하나라도 있으면 실패(warnings as errors). iOS 타깃은 CI의 `ios` job에서 컴파일한다 |
 | ArchUnit `architectureTest` | `server/src/test/kotlin/com/routinefit/server/architecture/` | 계층 방향 `web → application → domain ← persistence`, `domain`의 Spring·JDBC·Jackson·JPA 의존, 다른 기능의 `application` 밖 접근, `config` 밖의 시스템 시간 사용(`Clock`을 주입하고 `now(clock)`만 쓴다), 필드 주입, stdout·stderr·`printStackTrace` |
 | Konsist `:architecture:test` | `app/architecture/` | 아래 앱 규칙 |
-| `scripts/test/run-all.sh` | `scripts/` | `check-ignored-secrets.sh`, `check-pr-title.sh`의 자체 테스트 |
+| `scripts/check-public-content.sh` | 추적하는 모든 파일 | 기획 저장소 링크, `docs/work/`, 공용 IPv4 주소(5. 공개 저장소) |
+| `scripts/test/run-all.sh` | `scripts/` | `check-ignored-secrets.sh`, `check-pr-title.sh`, `check-public-content.sh`의 자체 테스트 |
 | `deploy/test/*.test.sh` | `deploy/` | `deploy.sh`, `check-health.sh`, 백업·복원 왕복, 전체 스택 기동(헬스·포트 비공개·비루트). ci `deploy` job이 서버 이미지 멀티 아키텍처 빌드와 함께 돌린다 |
 | PR 제목 검사 | `.github/workflows/pr-title.yml` | `^(feat\|fix\|refactor\|test\|docs\|chore\|ci): [^()]+$`에 맞지 않는 제목 |
 
@@ -105,12 +125,12 @@ for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스�
 - `rule`의 공개 함수(override 제외)에는 `@Realtime(reason, confirmedBy)`를 붙인다. `reason`은 `WIDGET`, `NOTIFICATION`, `CHECK_FEEDBACK` 중 하나다.
 - `app/architecture/realtime-rules.txt`는 `@Realtime` 목록과 같아야 한다. 다르면 실패 메시지에 새 내용이 나온다. 실시간 이유가 맞는지 확인한 뒤 반영한다.
 
-모든 규칙에는 위반 예제와, 그 예제를 잡아내는 테스트가 있다.
+검사로 만든 규칙에는 모두 위반 예제와, 그 예제를 잡아내는 테스트가 있다. 문서로만 있는 규칙은 **(판단)** 으로 표시한다.
 
-CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts`, `deploy` 작업은 `ci-result` 하나로 모이고, `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
+CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts`, `public-content`, `deploy` 작업은 `ci-result` 하나로 모이고(`public-content`는 변경 감지 없이 항상 돈다), `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
 
 - 검사를 우회하지 않는다(억제 주석, 검사 끄기, 예외 경로 추가). 검사가 맞지 않으면 아래처럼 규칙과 검사를 고친다.
-- 규칙을 더하거나 바꿀 때는 그 규칙이 적힌 문서(이 문서, `AGENTS.md`, `docs/05-architecture.md`)를 같은 PR에서 고치고, PR 본문에 이유를 적는다.
-- 새 규칙은 문서로만 시작해도 된다. 검사는 기계로 쉽게 판정할 수 있을 때나 같은 지적이 두 번 나왔을 때 만든다. 검사를 만드는 비용 때문에 규칙을 미루거나 문서 밖에만 두지 않는다.
+- 규칙을 더하거나 바꿀 때는 원본(이 문서나 `docs/05-architecture.md`)을 같은 PR에서 고치고, PR 본문에 이유를 적는다. `AGENTS.md`에는 에이전트가 모르면 자주 틀릴 판단만 옮긴다.
+- 새 규칙은 위 다섯 자리를 위에서부터 따져 자리를 고른다. 검사를 만들기 어려우면 문서에 **(판단)** 으로 먼저 둬도 된다. 검사를 만드는 비용 때문에 규칙을 미루거나 문서 밖(PR 본문, 메모)에만 두지 않는다.
 - 이미 검사가 있는 규칙을 바꾸면 검사 코드와 그 위반 예제·테스트도 같은 PR에서 고친다.
-- 작업별 설계·완료 기준·계획 같은 기록은 이 저장소에 두지 않는다. PR 본문에 왜·무엇·테스트를 쓴다. 오래 갈 결정은 `docs/05-architecture.md`, 이 문서, `AGENTS.md`, 검사 코드에 둔다.
+- 작업별 설계·완료 기준·계획 같은 기록은 이 저장소에 두지 않는다. PR 본문에 왜·무엇·테스트를 쓴다. 오래 갈 결정은 `docs/05-architecture.md`, 이 문서, 검사 코드에 둔다.
