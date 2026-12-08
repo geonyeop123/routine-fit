@@ -109,5 +109,8 @@ for t in deploy/test/*.test.sh; do bash "$t"; done   # 배포 스크립트·스�
 
 CI는 `.github/workflows/ci.yml`과 `.github/workflows/pr-title.yml`이다. `ci.yml`의 `changes`, `server`, `app`, `ios`, `scripts`, `deploy` 작업은 `ci-result` 하나로 모이고, `pr-title.yml`은 `pr-title`을 낸다. 이 둘이 `dev`·`main`의 필수 검사다.
 
-- 검사를 우회하지 않는다. 규칙을 바꾸려면 검사 코드와 이 문서를 같은 PR에서 바꾼다.
+- 검사를 우회하지 않는다(억제 주석, 검사 끄기, 예외 경로 추가). 검사가 맞지 않으면 아래처럼 규칙과 검사를 고친다.
+- 규칙을 더하거나 바꿀 때는 그 규칙이 적힌 문서(이 문서, `AGENTS.md`, `docs/05-architecture.md`)를 같은 PR에서 고치고, PR 본문에 이유를 적는다.
+- 새 규칙은 문서로만 시작해도 된다. 검사는 기계로 쉽게 판정할 수 있을 때나 같은 지적이 두 번 나왔을 때 만든다. 검사를 만드는 비용 때문에 규칙을 미루거나 문서 밖에만 두지 않는다.
+- 이미 검사가 있는 규칙을 바꾸면 검사 코드와 그 위반 예제·테스트도 같은 PR에서 고친다.
 - 작업별 설계·완료 기준·계획 같은 기록은 이 저장소에 두지 않는다. PR 본문에 왜·무엇·테스트를 쓴다. 오래 갈 결정은 `docs/05-architecture.md`, 이 문서, `AGENTS.md`, 검사 코드에 둔다.

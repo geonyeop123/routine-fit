@@ -10,7 +10,7 @@
 |---|---|
 | 앱 | Kotlin Multiplatform + Compose Multiplatform. 위젯만 iOS는 SwiftUI, Android는 Glance **(확정)** |
 | 서버 | Spring Boot + Kotlin, Postgres **(확정)** |
-| 호스팅 | Oracle Cloud를 종량제로 전환해 Always Free ARM 서버를 받는다. 못 받으면 AWS Lightsail 서울 2GB(월 1~2만 원) **(확정)** |
+| 호스팅 | 호스트 한 대에 Docker로 올린다. 이미지는 amd64·arm64 둘 다 만들어 어느 호스트로든 옮길 수 있게 한다 **(확정)** |
 | 데이터베이스 | 서버와 같은 기기에 Docker로 Postgres를 두고, 매일 외부 저장소로 백업 **(확정)** |
 | 알림 | 모두 기기 안의 로컬 알림. 서버 푸시는 MVP에 없다 **(확정)** |
 | 동기화 | 사용자별 버전 번호를 쓰는 커서 방식, 충돌은 항목 단위로 나중 수정이 이긴다 **(확정)** |
@@ -22,7 +22,7 @@
 
 앱은 Kotlin 하나로 iOS와 Android를 함께 만든다. 서버 프레임워크는 Spring이다.
 
-일정은 기획 저장소 #3을 따른다. 호스팅은 무료 티어 위주로 하되, 무료 서버를 못 받으면 월 1~2만 원까지 쓴다. **(확정)**
+일정은 기획 저장소 #3을 따른다.
 
 ## 1. 기술 스택
 
@@ -204,43 +204,19 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 |---|---|
 | 서버 구성 | Docker Compose: Caddy, Spring Boot, Postgres, 백업 컨테이너. 파일은 `deploy/`에 있다 |
 | 배포 **(확정)** | `main`에 머지(`dev`→`main`)되면 GitHub Actions가 이미지를 만들어 GHCR에 올리고, 서버에 SSH로 들어가 새 이미지를 받아 다시 띄운다. 수동 실행(`workflow_dispatch`)도 되며 급한 수정은 `dev` 같은 브랜치를 골라 배포할 수 있다. 새 이미지를 받은 뒤 교체 직전에 백업을 한 번 뜨고(실패하면 배포 중단), `docker compose up --wait`로 교체한다. `up`이나 공개 주소 헬스 체크(`/actuator/health`, 최대 2분 재시도)가 실패하면 워크플로가 실패한다. 자동 롤백은 없다. 되돌릴 때는 Actions에서 이전에 성공한 배포 실행을 다시 돌린다(Re-run) |
-| HTTPS | Caddy 자동 인증서. 도메인 하나가 필요하다(연 1~2만 원) |
+| HTTPS | Caddy 자동 인증서. 도메인 하나가 필요하다 |
 | 백업 | 백업 컨테이너가 매일 04:30(Asia/Seoul) `pg_dump` → `rclone`으로 Cloudflare R2(무료 10GB)에 올리고 14일 보관한다. 배포 직전에도 한 번 뜬다. 복구는 `app`을 멈추고 `docker compose exec backup restore.sh <파일명\|latest>`(DB를 지우고 다시 만든다). 백업·복원 왕복은 CI에서 시험하고, 실제 서버의 복구는 한 달에 한 번 시험한다 |
 | 오류 추적 | Sentry 무료 플랜 (앱 크래시, 서버 예외) |
 | 살아 있는지 | 무료 업타임 체크(5분 간격) |
 | 앱 배포 | iOS는 TestFlight → App Store, Android는 Play Console 비공개 테스트 |
 
-서버를 Docker 이미지로 만들고 데이터는 백업으로 밖에 두는 것은, Oracle이 서버를 회수하거나 정책을 바꿔도 다른 곳으로 몇 분 안에 옮기기 위해서다.
+서버를 Docker 이미지로 만들고 데이터는 백업으로 밖에 두는 것은, 호스트가 서버를 회수하거나 정책을 바꿔도 다른 곳으로 몇 분 안에 옮기기 위해서다.
 
 ## 10. 호스팅
 
-**(확정)** 아래 순서로 간다.
+호스트 한 대에 9장의 Compose 구성을 올린다. 서버 이미지는 amd64·arm64 둘 다 만들어 ARM·x86 어느 호스트로든 옮길 수 있게 한다. **(확정)**
 
-1. 사용자가 Oracle Cloud 계정을 종량제(Pay As You Go)로 전환하고, 예산 알림을 1달러로 건다.
-2. 춘천·서울 리전에서 Always Free ARM 서버(2코어·12GB 이하)를 받는다.
-3. 정해 둔 기한까지 못 받으면 AWS Lightsail 서울 2GB로 간다. 기한은 기획 저장소에서 관리한다.
-
-Oracle 무료 티어는 2026년에 ARM 한도를 4코어·24GB에서 2코어·12GB로 줄였다는 보도가 있다. 공식 문서에는 아직 예전 값이 남아 있어 콘솔에서 확인한다. 7일 동안 CPU 95퍼센타일이 20% 미만이면 회수될 수 있다. 종량제 계정이 이 회수에서 빠지는지는 공식 문구를 찾지 못했다. 사용자가 예전에 Oracle을 시도했을 때는 무료 서버 재고가 없어 실패했다.
-
-| 후보 | 월 비용 | 결과 |
-|---|---|---|
-| Oracle Always Free (종량제 전환) | 0원 | 1순위 |
-| AWS Lightsail 서울 2GB | 약 $10~12 (현재가 확인 필요) | 2순위. 정액제, 스냅샷 백업 |
-| Vultr 서울 2GB | 약 $10~15 (비교 사이트 기준) | 예비 |
-| Hetzner | 약 €6 | 버림. ARM은 유럽만 있어 한국에서 응답이 느리다 |
-| Render 무료 | 0원 | 버림. 쓰지 않으면 잠들어 Spring Boot가 다시 켜질 때 첫 요청이 오래 걸린다 |
-| Fly.io, Railway | - | 버림. 새 계정에 상시 무료 티어가 없다 |
-| Neon·Supabase 무료 Postgres | 0원 | 버림. Neon은 서울 리전을 확인 못 했고 컴퓨팅 월 100시간 한도가 있다. Supabase 무료는 일주일간 활동이 적으면 멈춘다 |
-
-## 11. 운영비
-
-| 항목 | 비용 |
-|---|---|
-| 서버 | 0원 (Oracle) 또는 월 약 1.5만 원 (Lightsail) |
-| 도메인 | 연 1~2만 원 |
-| Apple Developer Program | 연 $99 |
-| Google Play 개발자 등록 | 1회 $25 |
-| 백업(R2), Sentry, 업타임 체크, 약관 웹 호스팅 | 무료 한도 안 |
+어떤 업체를 쓰는지, 서버 주소와 계정, 운영비는 이 저장소에 쓰지 않는다. 기획 저장소의 호스팅 문서(비공개)에 둔다. 서버에 접속하는 값은 GitHub Actions secrets에 둔다(`CONTRIBUTING.md` 비밀값 관리).
 
 ## 검토하고 버린 대안
 
@@ -260,14 +236,11 @@ Oracle 무료 티어는 2026년에 ARM 한도를 4코어·24GB에서 2코어·12
 - **기획 저장소 #6 프로젝트 구성**: 저장소 하나에 `app/`(KMP), `server/`(Spring Boot), `web/`(약관), `docs/`를 둔다 **(제안)**.
 - **#5 알림**: 14일 치만 예약하고 다시 채우는 방식, iOS 위젯 체크 뒤 알림 다시 계산 시험.
 - **#9 계정, #10 동기화, #11 지표 수집**: 이 문서 6~8장을 따른다.
-- **기획 저장소 #23 출시 준비**: 도메인 구입, Oracle 종량제 전환을 할 일에 넣는다.
+- **기획 저장소 #23 출시 준비**: 도메인 구입과 서버 준비를 할 일에 넣는다.
 
 ## 아직 모르는 것
 
 - **iOS 위젯에서 로컬 알림을 다시 예약할 수 있는지.** 기능 개발 시작 전에 먼저 시험한다. 안 되면 3장의 대안으로 간다.
-- **Oracle 무료 서버를 받을 수 있는지.** 정해 둔 기한까지 결과를 보고 Lightsail로 넘어갈지 정한다.
-- **Lightsail 서울 2GB의 현재 가격.** 예전 공식가는 $10였다. 결제 전에 요금 페이지에서 확인한다.
-- **2GB 메모리에서 Spring Boot와 Postgres가 함께 버티는지.** Lightsail로 가게 되면 JVM 힙을 512MB 안팎으로 묶고 시작한다. 모자라면 4GB로 올린다(월 비용이 두 배 가까이 된다).
 - **카카오 로그인에 사업자 등록이 정말 필요 없는지.** 데브톡 답변 기준이다. 카카오 디벨로퍼스 공식 문서로 확인한다.
 - **iOS 위젯에서 서버로 바로 올릴 수 있는지.** 위젯의 App Intent에서 네트워크 요청과 키체인 공유가 실행 시간 안에 끝나는지 기능 개발 시작 전에 알림 재예약과 함께 시험한다.
 - **위젯과 앱이 같은 SQLite 파일을 동시에 쓸 때 문제가 없는지.** WAL 모드와 짧은 쓰기로 버틸 것으로 보지만 시험이 필요하다.
@@ -276,11 +249,5 @@ Oracle 무료 티어는 2026년에 ARM 한도를 4코어·24GB에서 2코어·12
 ## 출처
 
 - Compose Multiplatform iOS Stable: https://blog.jetbrains.com/kotlin/2025/05/compose-multiplatform-1-8-0-released-compose-multiplatform-for-ios-is-stable-and-production-ready/ , 1.11: https://blog.jetbrains.com/kotlin/2026/05/compose-multiplatform-1-11-0
-- Oracle Always Free: https://docs.oracle.com/iaas/Content/FreeTier/resourceref.htm , 한도 축소 보도: https://infoq.com/news/2026/07/oracle-cloud-free-tier-limits/ , https://www.linuxtoday.com/blog/oracle-quietly-cuts-free-tier-ampere-a1-resources-in-half/
-- Lightsail: https://aws.amazon.com/ko/lightsail/pricing/ , https://aws.amazon.com/ko/blogs/korea/amazon-lightsail-update-more-instance-sizes-and-price-reductions
-- Vultr 서울: https://valebyte.com/en/vps/south-korea/?provider=vultr
-- Hetzner: https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/
-- 무료 호스팅 비교: https://flaviocopes.com/hosting-free-tiers/ , https://agentdeals.dev/hosting-free-tier-comparison-2026
-- Neon: https://neon.com/faqs/free-plan-limits-and-quotas , Supabase: https://supabase.com/kb/faqs/platform/free-project-pausing
 - 카카오 로그인 동의항목: https://devtalk.kakao.com/t/topic/138132 , https://devtalk.kakao.com/t/topic/149739
 - iOS 로컬 알림 64개 제한: https://developer.apple.com/forums/thread/860039 , 위젯에서 알림 지우기 사례: https://developer.apple.com/forums/thread/737916
