@@ -204,7 +204,7 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 
 | 구분 | 경우 | 결과 |
 |---|---|---|
-| 묶음 전체 | JSON이 깨짐, `events`가 배열이 아님, 101개 이상, `platform`이 ios·android가 아님, `appVersion`이 비었거나 32자 초과 또는 NUL 문자 포함 | 400 `INVALID_REQUEST`, 아무것도 저장하지 않는다 |
+| 묶음 전체 | 본문이 1MiB 초과, JSON이 깨짐, `events`가 배열이 아님, 101개 이상, `platform`이 ios·android가 아님, `appVersion`이 비었거나 32자 초과 또는 NUL 문자 포함 | 400 `INVALID_REQUEST`, 아무것도 저장하지 않는다 |
 | 이벤트 하나 | `id`가 UUID가 아님, `name`이 `^[a-z][a-z0-9_]{0,63}$`가 아님, `occurredAt`이 오프셋 있는 ISO-8601이 아니거나 2000년 이전, `props`가 객체가 아니거나 NUL 문자를 포함하거나 직렬화 4096바이트 초과 | 그 이벤트만 `rejected`로 세고 나머지는 저장한다 |
 
 - 앱은 2xx와 400을 받으면 보낸 묶음을 큐에서 지운다. 400은 다시 보내도 같은 결과이기 때문이다. 401·5xx·네트워크 오류면 큐에 남긴다.
@@ -221,7 +221,7 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 - **코호트**: 계정마다 가장 이른 `first_open`의 `local_date`. 재설치나 합쳐진 계정으로 `first_open`이 여러 번 와도 가장 이른 하나만 쓴다.
 - **활동일**: `app_active` 또는 `routine_checked`가 있는 `local_date`. 위젯 체크도 `routine_checked`로 오므로 출처는 보지 않는다.
 - **Dn**: 코호트 날짜 + N일에 활동일이 있는 계정 수다. 그날 정확히 센다(N일 안에 한 번이라도가 아니다).
-- **확정 시점**: 활동일이 기기 현지 날짜라서, 그 날짜가 모든 시간대에서 끝난 뒤에만 값을 낸다. 가장 늦게 하루가 끝나는 UTC-12 기준 오늘보다 앞선 날짜만 확정이고, 아직이면 null이다(0과 구분한다). 서울 기준으로 잡으면 미주 사용자의 D1이 끝나기 전에 0으로 확정된다.
+- **확정 시점**: 활동일이 기기 현지 날짜라서, 그 날짜가 모든 시간대에서 끝난 뒤에만 값을 낸다. 가장 늦게 하루가 끝나는 UTC-12 기준 오늘보다 앞선 날짜만 확정이고, 아직이면 null이다(0과 구분한다). 서울 기준으로 잡으면 미주 사용자의 D1이 끝나기 전에 0으로 확정된다. 확정된 값도 나중에 오를 수 있다. 오프라인 기기나 위젯 큐의 이벤트가 늦게 도착해도 원래 `local_date`로 들어가기 때문이다.
 
 ### 재설치 합치기와 계정 잠금
 
@@ -230,8 +230,10 @@ D1·D7·D30 리텐션과 알림 효과는 SQL 쿼리로 본다(기획 저장소 
 삭제·합치기와 수집이 겹쳐도 이벤트가 옛 계정 id로 새로 생기지 않게 계정 행 잠금으로 순서를 정한다. **(제안)**
 
 - 수집: 계정 행을 `FOR SHARE`로 잠근 뒤 상태를 보고 같은 트랜잭션에서 저장한다. 수집끼리는 서로 막지 않는다.
-- 삭제·합치기: `from` 계정 행을 `FOR UPDATE`로 잠그고 상태를 바꾼 같은 트랜잭션에서 `reassignAccount`를 부른다. `reassignAccount`는 잠금을 잡지 않는다.
+- 삭제·합치기: 트랜잭션을 열고 그 안에서 `reassignAccount`를 부르고 `from` 계정의 상태를 바꾼다. `reassignAccount`는 옮기기 전에 `from` 계정 행을 `FOR UPDATE`로 잠근다(`AccountService.lockForMove`).
 - 진행 중인 수집이 끝난 뒤에 옮기고, 옮긴 뒤 온 수집은 `deleted`를 보고 401이 된다.
+- 잠금은 커밋까지 이어져야 뜻이 있으므로 `reassignAccount`·`lockForMove`·`lockIfActive`는 부른 쪽 트랜잭션을 요구한다(`Propagation.MANDATORY`). 트랜잭션 없이 부르면 예외가 난다. 수집은 `EventService.record`가 트랜잭션을 연다.
+- `EventService`가 `AccountService`에 의존하므로, `reassignAccount`를 부르는 삭제·합치기 흐름(#9)은 `AccountService`가 아니라 `account.application`의 별도 클래스에 둔다. `AccountService`에 두면 순환 의존이 된다.
 
 ### 놓침률
 
