@@ -45,6 +45,7 @@ jobs:
                 app/*) app=true ;;
                 deploy/*) deploy=true ;;
                 scripts/*|.gitignore) scripts=true ;;
+                web/*) scripts=true ;;
               esac
             done
             echo "server=$server"
