@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.routinefit.routine.Routine
 import com.routinefit.routine.RoutineRepository
-import com.routinefit.routine.TargetCount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,9 +56,9 @@ class RoutineListModel(
         dismiss()
         scope.launch {
             if (id == null) {
-                repository.create(input.name, input.schedule, TargetCount.DEFAULT)
+                repository.create(input.name, input.schedule, input.targetCount)
             } else {
-                repository.update(id, input.name, input.schedule, TargetCount.DEFAULT)
+                repository.update(id, input.name, input.schedule, input.targetCount)
             }
         }
     }
