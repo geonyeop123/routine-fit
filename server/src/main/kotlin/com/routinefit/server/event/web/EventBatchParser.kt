@@ -25,6 +25,8 @@ internal object EventBatchParser {
 
     private const val NUL = '\u0000'
 
+    private const val LOG_LIMIT = 64
+
     fun parse(body: JsonNode): ParsedBatch {
         if (!body.isObject) throw InvalidEventBatchException()
         val events = body.get("events")
@@ -44,7 +46,7 @@ internal object EventBatchParser {
             } else {
                 rejected++
                 // props는 사용자 입력이 담길 수 있어 찍지 않는다. JSON 표기로 찍어 줄바꿈 등이 로그 줄을 깨지 않게 한다
-                log.warn("이벤트를 거절했다 id={} name={}", element.get("id"), element.get("name"))
+                log.warn("이벤트를 거절했다 id={} name={}", forLog(element.get("id")), forLog(element.get("name")))
             }
         }
         return ParsedBatch(platform, appVersion, accepted, rejected)
@@ -79,6 +81,9 @@ internal object EventBatchParser {
             node.isArray -> node.any(::containsNul)
             else -> false
         }
+
+    // 길이 제한이 없는 값이 로그를 채우지 않게 JSON 표기를 앞 64자까지만 남긴다
+    private fun forLog(node: JsonNode?): String? = node?.toString()?.let { if (it.length > LOG_LIMIT) it.take(LOG_LIMIT) + "…" else it }
 
     private fun JsonNode.string(field: String): String? = get(field)?.takeIf { it.isString }?.stringValue()
 

@@ -6,7 +6,10 @@ import com.routinefit.server.support.IntegrationTest
 import com.routinefit.server.support.MutableClock
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.web.servlet.client.RestTestClient
 import java.time.Instant
@@ -116,6 +119,53 @@ class EventValidationApiTest(
         assertThat(response.status).isEqualTo(200)
         assertThat(response.body).isEqualTo(json("""{"accepted":2,"duplicates":0,"rejected":0}"""))
         assertThat(countEvents(jdbc, issued.accountId)).isEqualTo(2)
+    }
+
+    @Test
+    fun `props와 appVersion에 짝 없는 서로게이트가 있어도 500이 아니다`() {
+        // DB 드라이버가 UTF-8로 바꿀 때 짝 없는 서로게이트를 ?로 바꾸므로 저장 오류가 나지 않는다
+        // 테스트 본문에는 JSON 이스케이프 글자로 넣는다. 실제 서로게이트 문자를 넣으면 클라이언트가 보내기 전에 ?로 바꾼다
+        assertStoredOnce(batchJson(listOf(eventJson(props = """{"k":"\ud800"}""")))) { row ->
+            assertThat(row.props).isEqualTo(json("""{"k":"?"}"""))
+        }
+        assertStoredOnce("""{"platform":"ios","appVersion":"1.\ud800","events":[${eventJson()}]}""") { row ->
+            assertThat(row.appVersion).isEqualTo("1.?")
+        }
+    }
+
+    @Test
+    fun `props의 큰 지수 숫자가 500을 만들지 않는다`() {
+        // double로 넘쳐 무한대가 되고, Jackson이 JSON 문자열 "Infinity"로 적으므로 jsonb가 받는다
+        assertStoredOnce(batchJson(listOf(eventJson(props = """{"k":1e999999}""")))) { row ->
+            assertThat(row.props).isEqualTo(json("""{"k":"Infinity"}"""))
+        }
+        assertStoredOnce(batchJson(listOf(eventJson(props = """{"k":-1e999999}""")))) { row ->
+            assertThat(row.props).isEqualTo(json("""{"k":"-Infinity"}"""))
+        }
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `거절 로그의 이름은 64자까지만 남긴다`(output: CapturedOutput) {
+        assertOnlyInvalidRejected(eventJson(name = "B".repeat(200)))
+
+        // JSON 표기(따옴표 포함) 앞 64자 뒤에 …를 붙인다
+        assertThat(output.out).contains("name=\"${"B".repeat(63)}…")
+        assertThat(output.out).doesNotContain("B".repeat(64))
+    }
+
+    // 이벤트 하나짜리 묶음을 새 계정으로 보내 그대로 저장되는지 보고, 저장된 행을 넘겨 확인하게 한다
+    private fun assertStoredOnce(
+        body: String,
+        check: (EventRow) -> Unit,
+    ) {
+        val issued = client.createAnonymous()
+
+        val response = client.postEvents(issued.accessToken, body)
+
+        assertThat(response.status).withFailMessage("본문 %s의 응답: %s", body, response).isEqualTo(200)
+        assertThat(response.body).isEqualTo(json("""{"accepted":1,"duplicates":0,"rejected":0}"""))
+        check(eventRows(jdbc, issued.accountId).single())
     }
 
     // 유효한 이벤트 하나와 함께 보내 나머지는 저장되는지 본다
