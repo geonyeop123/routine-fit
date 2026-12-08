@@ -32,11 +32,16 @@ class SyncController(
     @GetMapping("/sync/pull")
     fun pull(
         @AuthenticationPrincipal jwt: Jwt,
-        @RequestParam(required = false) since: Long?,
+        @RequestParam(required = false) since: String?,
     ): ResponseEntity<PullResponse> {
+        val cursor = parseSince(since)
         val accountId = parseAccountId(jwt.subject) ?: return SyncExceptionHandler.invalidToken()
-        return ResponseEntity.ok(PullResponse.of(sync.pull(accountId, since ?: 0)))
+        return ResponseEntity.ok(PullResponse.of(sync.pull(accountId, cursor)))
     }
+
+    // 빼면 0(처음부터). 음수·숫자 아님(빈 값, 소수, Long 넘침 포함)은 이 기능의 400 본문으로 답하려고 문자열로 받아 직접 판정한다
+    private fun parseSince(since: String?): Long =
+        if (since == null) 0 else since.toLongOrNull()?.takeIf { it >= 0 } ?: throw InvalidSyncRequestException()
 
     private fun parseAccountId(subject: String?): UUID? =
         try {
