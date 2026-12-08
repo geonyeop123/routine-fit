@@ -1,0 +1,83 @@
+package com.routinefit.routine.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.routinefit.data.db.RoutineFitDatabase
+import com.routinefit.routine.Routine
+import com.routinefit.routine.RoutineId
+import com.routinefit.routine.RoutineRepository
+import com.routinefit.routine.Schedule
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+import com.routinefit.data.db.Routine as RoutineRow
+
+class SqlDelightRoutineRepository(
+    db: RoutineFitDatabase,
+    private val clock: Clock,
+    private val dispatcher: CoroutineDispatcher,
+) : RoutineRepository {
+    private val queries = db.routineQueries
+
+    override fun observe(): Flow<List<Routine>> =
+        queries
+            .selectActive()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows -> rows.map { it.toModel() } }
+
+    @OptIn(ExperimentalUuidApi::class)
+    override suspend fun create(
+        name: String,
+        schedule: Schedule,
+    ): RoutineId =
+        withContext(dispatcher) {
+            val now = clock.now()
+            val id = Uuid.generateV7NonMonotonicAt(now).toString()
+            queries.insert(
+                id = id,
+                name = name,
+                schedule_type = ScheduleCodec.type(schedule),
+                schedule_days = ScheduleCodec.days(schedule),
+                created_at = now.toEpochMilliseconds(),
+                client_updated_at = now.toEpochMilliseconds(),
+            )
+            RoutineId(id)
+        }
+
+    override suspend fun update(
+        id: RoutineId,
+        name: String,
+        schedule: Schedule,
+    ) {
+        withContext(dispatcher) {
+            queries.update(
+                name = name,
+                schedule_type = ScheduleCodec.type(schedule),
+                schedule_days = ScheduleCodec.days(schedule),
+                client_updated_at = clock.now().toEpochMilliseconds(),
+                id = id.value,
+            )
+        }
+    }
+
+    override suspend fun delete(id: RoutineId) {
+        withContext(dispatcher) {
+            queries.markDeleted(client_updated_at = clock.now().toEpochMilliseconds(), id = id.value)
+        }
+    }
+
+    private fun RoutineRow.toModel() =
+        Routine(
+            id = RoutineId(id),
+            name = name,
+            schedule = ScheduleCodec.decode(schedule_type, schedule_days),
+            createdAt = Instant.fromEpochMilliseconds(created_at),
+            updatedAt = Instant.fromEpochMilliseconds(client_updated_at),
+        )
+}
