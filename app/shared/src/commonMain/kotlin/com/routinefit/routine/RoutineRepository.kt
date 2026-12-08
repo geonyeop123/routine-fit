@@ -8,12 +8,14 @@ interface RoutineRepository {
     suspend fun create(
         name: String,
         schedule: Schedule,
+        targetCount: TargetCount,
     ): RoutineId
 
     suspend fun update(
         id: RoutineId,
         name: String,
         schedule: Schedule,
+        targetCount: TargetCount,
     )
 
     suspend fun delete(id: RoutineId)

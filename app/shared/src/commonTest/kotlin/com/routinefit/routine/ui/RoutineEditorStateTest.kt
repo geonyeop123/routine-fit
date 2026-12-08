@@ -4,6 +4,7 @@ import com.routinefit.routine.Routine
 import com.routinefit.routine.RoutineId
 import com.routinefit.routine.Schedule
 import com.routinefit.routine.SchedulePreset
+import com.routinefit.routine.TargetCount
 import com.routinefit.routine.Weekday
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -103,5 +104,12 @@ class RoutineEditorStateTest {
     private fun routine(
         name: String,
         days: Set<Weekday>,
-    ) = Routine(RoutineId("r1"), name, Schedule.Weekdays(days), Instant.fromEpochSeconds(0), Instant.fromEpochSeconds(0))
+    ) = Routine(
+        RoutineId("r1"),
+        name,
+        Schedule.Weekdays(days),
+        TargetCount.DEFAULT,
+        Instant.fromEpochSeconds(0),
+        Instant.fromEpochSeconds(0),
+    )
 }

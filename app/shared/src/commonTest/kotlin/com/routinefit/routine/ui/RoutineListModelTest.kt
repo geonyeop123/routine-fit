@@ -5,6 +5,7 @@ import com.routinefit.routine.RoutineId
 import com.routinefit.routine.RoutineRepository
 import com.routinefit.routine.Schedule
 import com.routinefit.routine.SchedulePreset
+import com.routinefit.routine.TargetCount
 import com.routinefit.routine.Weekday
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,7 @@ class RoutineListModelTest {
         override suspend fun create(
             name: String,
             schedule: Schedule,
+            targetCount: TargetCount,
         ): RoutineId {
             creates += name to schedule
             return RoutineId("new")
@@ -44,6 +46,7 @@ class RoutineListModelTest {
             id: RoutineId,
             name: String,
             schedule: Schedule,
+            targetCount: TargetCount,
         ) {
             updates += Triple(id, name, schedule)
         }
@@ -58,6 +61,7 @@ class RoutineListModelTest {
             RoutineId("r1"),
             "스트레칭",
             Schedule.Weekdays(setOf(Weekday.MON, Weekday.WED)),
+            TargetCount.DEFAULT,
             Instant.fromEpochSeconds(0),
             Instant.fromEpochSeconds(0),
         )
