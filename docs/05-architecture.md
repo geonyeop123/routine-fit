@@ -110,7 +110,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 
 | 기능 | 주요 API | 메모 |
 |---|---|---|
-| 계정·인증 | `POST /accounts/anonymous`, `POST /auth/kakao`, `POST /auth/apple`, `POST /auth/refresh`, `DELETE /accounts/me`, `POST /auth/logout` | 7장 |
+| 계정·인증 | `POST /accounts/anonymous`, `POST /auth/kakao`, `POST /auth/apple`, `POST /auth/refresh`, `GET /accounts/me`, `DELETE /accounts/me`, `POST /auth/logout` | 7장 |
 | 동기화 | `POST /sync/push`, `GET /sync/pull?since={version}` | 6장 |
 | 이벤트 | `POST /events` (배열) | 8장 |
 
@@ -128,7 +128,7 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 |---|---|---|
 | `account` | `id`, `status`(anonymous/linked/deleted), `sync_version`, `created_at` | `sync_version`은 이 계정의 마지막 변경 번호 |
 | `auth_identity` | `account_id`, `provider`(kakao/apple), `provider_user_id` | (provider, provider_user_id) 유일 |
-| `refresh_token` | `account_id`, `token_hash`, `expires_at` | |
+| `refresh_token` | `account_id`, `parent_id`, `token_hash`, `expires_at`, `used_at`, `retire_at` | 토큰은 해시만 저장한다. `parent_id`는 이 토큰을 만든 갱신에 쓰인 토큰으로, 회전 계보를 이룬다. `retire_at`이 지나면 거절한다 |
 | `routine` | `id`(앱이 만든 UUIDv7), `account_id`, `name`, `schedule`(jsonb), `slot`, `exact_time`, `source`, `recommend_id`, `short_name`, `original_name`, `original_schedule`, `completion_method`, `deleted`, `version`, `client_updated_at` | `schedule`은 `{"type":"weekdays","days":[1,3,5]}`. 이후의 주 N일은 `type`만 늘린다 |
 | `routine_schedule` | `routine_id`, `schedule`(jsonb), `effective_from`, `version`, `client_updated_at` | 주기를 바꿀 때마다 한 행. 그날의 예정 여부는 그날 유효한 주기로 계산한다 |
 | `day_record` | `account_id`, `date`, `routine_id`, `done`, `version`, `client_updated_at` | 체크하거나 풀 때만 행이 생긴다. 놓친 날은 행이 없다 |
@@ -160,12 +160,18 @@ Spring Boot 앱 하나에 세 기능을 둔다. MVP 규모에서 서비스를 �
 
 ### 익명 계정
 
-첫 실행 때 앱이 `POST /accounts/anonymous`를 부르면 서버가 계정을 만들고 액세스 토큰(JWT, 1시간)과 리프레시 토큰을 준다. 리프레시 토큰은 iOS는 키체인, Android는 EncryptedSharedPreferences에 둔다. iOS 키체인은 앱을 지웠다 깔아도 남아서 같은 익명 계정으로 이어진다(기획 저장소 #4 9장). **(제안)**
+첫 실행 때 앱이 `POST /accounts/anonymous`를 부르면 서버가 계정을 만들고 액세스 토큰(JWT, 1시간)과 리프레시 토큰을 준다. 토큰은 기기에 두고, 플랫폼별 저장 방식은 아래 두 항목에 적는다. iOS 키체인은 앱을 지웠다 깔아도 남아서 같은 익명 계정으로 이어진다(기획 저장소 #4 9장). **(제안)**
+
+- **Android 저장.** Android Keystore의 AES-GCM 키로 토큰을 암호화해 SharedPreferences에 두고, 자동 백업(클라우드 백업·기기 간 이전)에서 뺀다. EncryptedSharedPreferences는 지원 중단이라 쓰지 않는다. Keystore 키는 백업되지 않아서, 암호화된 값만 새 기기로 복원되면 풀 수 없는 값이 남기 때문에 백업에서 뺀다. 풀 수 없는 값을 만나면 앱은 토큰이 없는 것으로 보고 새 익명 계정을 받는다. **(확정)**
+- **iOS 저장.** 키체인 접근성은 `AfterFirstUnlock`이다. 위젯·백그라운드에서도 읽기 위해서다. `ThisDeviceOnly`를 붙이지 않아서 기기 백업으로 새 아이폰에 옮기면 익명 계정도 따라간다. 단, 백업에 든 리프레시 토큰이 아직 받아 주는 토큰일 때만이다. 백업한 뒤 원래 기기가 토큰을 새로 받아 쓰면 백업 속 토큰은 60초 뒤부터 거절되므로, 그런 백업으로 복원한 아이폰은 새 익명 계정을 받는다. iCloud 키체인 동기화는 켜지 않는다. **(제안)**
 
 익명 계정은 리프레시 토큰이 유일한 열쇠라, 잃으면 계정과 데이터를 함께 잃는다. 그래서 아래처럼 한다. **(제안)**
 
 - 익명 계정의 리프레시 토큰은 만료시키지 않는다. 로그인한 계정은 90일이다.
-- 리프레시 토큰은 쓸 때마다 새로 발급하되, 직전 토큰도 60초 동안 받아 준다. 새 토큰을 받는 응답이 유실되거나 앱과 위젯이 동시에 토큰을 새로 받아도 계정을 잃지 않는다.
+- 리프레시 토큰은 쓸 때마다 새로 발급한다. 직전 토큰은 새 토큰이 처음 쓰인 뒤 60초 동안 받아 준다. 새 토큰을 받는 응답이 유실되거나 앱과 위젯이 동시에 토큰을 새로 받아도 계정을 잃지 않는다.
+- 60초를 발급 시점부터 세지 않는 이유는, 발급 응답이 유실된 채 앱이 60초 넘게 오프라인이었다가 돌아오면 앱이 가진 유일한 토큰이 거절되어 계정을 잃기 때문이다. 새 토큰이 쓰인 것이 앱이 받았다는 증거다. 재사용이 감지돼도 계정의 토큰을 모두 폐기하지는 않는다. 폐기된 토큰은 거절만 한다.
+- 한 부모에서 쓰이지 않은 자식 토큰은 최신 5개까지만 유효하다. 6번째를 발급하면 가장 오래된 것을 지운다.
+- 앱은 서버가 `INVALID_REFRESH_TOKEN`(401)으로 거절을 확정할 때만 저장된 토큰을 버린다. 네트워크 오류, 5xx, 시간 초과로는 버리지 않는다. 갱신으로 받은 토큰은 저장에 성공한 뒤에만 요청에 쓴다. 저장에 실패하면 옛 토큰이 새 토큰이 쓰이기 전까지 유효하므로 그대로 쓴다.
 - Android에서 로그인하지 않은 채 앱을 지웠다 깔면 익명 계정을 잃는다. 이것은 받아들이고, 설정 화면에 "로그인하면 기기를 바꿔도 이어져요"를 적는다.
 
 ### 카카오·Apple 로그인

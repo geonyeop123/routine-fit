@@ -54,7 +54,7 @@
 
 | 비밀값 | 어디에 두나 | 막는 방법 |
 |---|---|---|
-| 서버 운영 값(DB 비밀번호, JWT 키, 카카오·Apple 키) | 운영 서버의 `.env`, GitHub Actions secrets | `.env`, `.env.*`, `*.env`, `*.pem`, `*.key` 무시. `application.yaml`에는 `${ENV}` 참조만 둔다 |
+| 서버 운영 값(DB 비밀번호, JWT 키, 카카오·Apple 키) | 운영 서버의 `.env`, GitHub Actions secrets | `.env`, `.env.*`, `*.env`, `*.pem`, `*.key` 무시. `application.yaml`에는 `${ENV}` 참조만 둔다. 서버를 로컬에서 띄우려면 32바이트 이상의 `JWT_SECRET` 환경 변수가 필요하고, 짧으면 서버가 뜨지 않는다. 테스트는 `server/src/test/resources/config/application.yaml`의 테스트 전용 값을 쓴다 |
 | 로컬 개발 DB | `server/compose.yaml`의 `routinefit` 값 | 로컬 전용 값이라 커밋한다 |
 | Android 서명 키 | 로컬·Actions secrets | `*.jks`, `*.keystore`, `keystore.properties` 무시 |
 | iOS 팀 ID | `app/iosApp/Configuration/Config.local.xcconfig` | 이 파일은 무시하고 `Config.xcconfig`가 `#include? "Config.local.xcconfig"`로 읽는다 |

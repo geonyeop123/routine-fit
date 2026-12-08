@@ -112,6 +112,16 @@ jobs:
       - name: 공유 프레임워크 링크
         working-directory: app
         run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+      # iosTest(키체인 저장소 등)는 macOS 시뮬레이터에서만 돈다.
+      # 키체인은 부팅된 시뮬레이터에서만 동작하므로 하나를 부팅해 그 기기로 돌린다.
+      - name: iOS 시뮬레이터 테스트
+        working-directory: app
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("iPhone"))][0].udid')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          ./gradlew :shared:iosSimulatorArm64Test -Proutinefit.iosTestDevice="$DEVICE"
       # 공유 scheme이 저장소에 없어 target으로 빌드한다. Config.local.xcconfig는 없어도 된다.
       - name: iOS 시뮬레이터 빌드
         working-directory: app

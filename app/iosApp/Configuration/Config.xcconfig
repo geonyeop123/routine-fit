@@ -2,4 +2,7 @@ TEAM_ID=
 BUNDLE_ID=com.routinefit.app
 APP_NAME=RoutineFit
 
+// 서버 주소. xcconfig에서 //는 주석이라 $()로 끊어 쓴다. 기본값은 시뮬레이터에서 본 Mac의 로컬 서버
+API_BASE_URL = http:/$()/localhost:8080
+
 #include? "Config.local.xcconfig"

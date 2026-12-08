@@ -26,9 +26,14 @@
 
 ```bash
 cd server
+export JWT_SECRET=$(openssl rand -base64 32)   # 토큰 서명 키. 32바이트 이상이어야 서버가 뜬다.
 ./gradlew bootRun   # Docker가 떠 있어야 한다. compose의 PostgreSQL 17이 자동으로 뜬다.
-./gradlew build     # 테스트는 Testcontainers로 PostgreSQL을 띄운다.
+./gradlew build     # 테스트는 Testcontainers로 PostgreSQL을 띄운다. 테스트용 키는 따로 들어 있다.
 ```
+
+`JWT_SECRET`이 바뀌면 이미 발급한 액세스 토큰은 무효가 되고, 앱은 리프레시 토큰으로 새로 받는다.
+
+앱은 기본으로 Android 에뮬레이터에서 `http://10.0.2.2:8080`, iOS 시뮬레이터에서 `http://localhost:8080`의 서버를 부른다. Android는 `-Proutinefit.apiBaseUrl=...`, iOS는 xcconfig의 `API_BASE_URL`로 바꾼다.
 
 ### Android
 
@@ -44,6 +49,8 @@ Android SDK 경로는 `ANDROID_HOME` 환경 변수나 `app/local.properties`의 
 ### iOS
 
 macOS에서 Xcode로 `app/iosApp/iosApp.xcodeproj`를 열고 실행한다. 빌드 단계에서 `./gradlew :shared:embedAndSignAppleFrameworkForXcode`가 자동으로 호출된다.
+
+iOS 테스트는 키체인 때문에 부팅된 시뮬레이터에서 돌린다. `xcrun simctl boot <UDID>`로 시뮬레이터를 켠 뒤 `./gradlew :shared:iosSimulatorArm64Test -Proutinefit.iosTestDevice=<UDID>`를 실행한다.
 
 실제 iPhone에서 실행하려면 `app/iosApp/Configuration/Config.local.xcconfig.example`을 같은 폴더의 `Config.local.xcconfig`로 복사하고 `TEAM_ID`에 Apple 개발자 팀 ID를 넣는다. `Config.local.xcconfig`는 git이 무시하므로 개인 팀 ID가 커밋되지 않는다.
 

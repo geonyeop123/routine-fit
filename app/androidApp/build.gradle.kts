@@ -38,6 +38,12 @@ android {
                 .toInt()
         versionCode = 1
         versionName = "0.1.0"
+        // 서버 주소. -Proutinefit.apiBaseUrl=... 로 바꾼다. 기본값은 에뮬레이터에서 본 PC의 로컬 서버
+        val apiBaseUrl = providers.gradleProperty("routinefit.apiBaseUrl").getOrElse("http://10.0.2.2:8080")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
     packaging {
         resources {
