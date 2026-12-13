@@ -73,6 +73,31 @@ class AccountService(
         accounts.lockById(accountId)
     }
 
+    /**
+     * 동기화 push를 계정마다 한 줄로 세우려고 계정 행을 부른 쪽 트랜잭션이 끝날 때까지 FOR UPDATE로 잠그고 현재 sync_version을 준다.
+     * 계정이 없거나 삭제됐으면 null이다. 잠금은 그 뒤의 저장과 같은 트랜잭션에 있어야 하므로 부른 쪽 트랜잭션을 요구한다(없으면 IllegalTransactionStateException).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun lockForSync(accountId: UUID): Long? =
+        accounts.lockForSyncById(accountId)?.takeIf { it.status != AccountStatus.DELETED }?.syncVersion
+
+    // lockForSync로 잠근 트랜잭션 안에서 sync_version을 새 값으로 올린다
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun advanceSyncVersion(
+        accountId: UUID,
+        version: Long,
+    ) {
+        accounts.updateSyncVersion(accountId, version)
+    }
+
+    /**
+     * 잠그지 않고 현재 sync_version을 준다. 계정이 없거나 삭제됐으면 null이다.
+     * pull이 부른 쪽 트랜잭션(같은 스냅샷)에서 읽으려고 쓰므로 그 트랜잭션에 합류한다.
+     */
+    @Transactional
+    fun syncVersionIfActive(accountId: UUID): Long? =
+        accounts.findSyncById(accountId)?.takeIf { it.status != AccountStatus.DELETED }?.syncVersion
+
     @Transactional(readOnly = true)
     fun getAccount(accountId: UUID): AccountView? = accounts.findById(accountId)?.let { AccountView(it.id, it.status) }
 

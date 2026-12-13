@@ -3,6 +3,7 @@ package com.routinefit.server.account.persistence
 import com.routinefit.server.account.domain.Account
 import com.routinefit.server.account.domain.AccountRepository
 import com.routinefit.server.account.domain.AccountStatus
+import com.routinefit.server.account.domain.SyncAccount
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -26,6 +27,33 @@ class JdbcAccountRepository(
     override fun lockById(id: UUID): Account? = select("select id, status, created_at from account where id = :id for update", id)
 
     override fun lockForShareById(id: UUID): Account? = select("select id, status, created_at from account where id = :id for share", id)
+
+    override fun lockForSyncById(id: UUID): SyncAccount? =
+        selectSync("select status, sync_version from account where id = :id for update", id)
+
+    override fun findSyncById(id: UUID): SyncAccount? = selectSync("select status, sync_version from account where id = :id", id)
+
+    override fun updateSyncVersion(
+        id: UUID,
+        version: Long,
+    ) {
+        jdbc
+            .sql("update account set sync_version = :version where id = :id")
+            .param("version", version)
+            .param("id", id)
+            .update()
+    }
+
+    private fun selectSync(
+        sql: String,
+        id: UUID,
+    ): SyncAccount? =
+        jdbc
+            .sql(sql)
+            .param("id", id)
+            .query { rs, _ -> SyncAccount(AccountStatus.valueOf(rs.getString("status").uppercase()), rs.getLong("sync_version")) }
+            .optional()
+            .orElse(null)
 
     private fun select(
         sql: String,
