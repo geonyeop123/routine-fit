@@ -1,0 +1,8 @@
+CREATE TABLE day_record (
+  routine_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  target_count INTEGER NOT NULL,
+  done_count INTEGER NOT NULL,
+  client_updated_at INTEGER NOT NULL,
+  PRIMARY KEY (routine_id, date)
+);

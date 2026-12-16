@@ -7,10 +7,12 @@ import com.routinefit.routine.Schedule
 import com.routinefit.routine.SchedulePreset
 import com.routinefit.routine.TargetCount
 import com.routinefit.routine.Weekday
+import com.routinefit.today.data.SqlDelightDayRecordRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -51,7 +53,11 @@ class SqlDelightRoutineRepositoryTest {
         return RoutineFitDatabase(driver)
     }
 
-    private fun TestScope.repo(db: RoutineFitDatabase) = SqlDelightRoutineRepository(db, clock, StandardTestDispatcher(testScheduler))
+    private val today = LocalDate(2025, 3, 11)
+    private val yesterday = LocalDate(2025, 3, 10)
+
+    private fun TestScope.repo(db: RoutineFitDatabase) =
+        SqlDelightRoutineRepository(db, clock, StandardTestDispatcher(testScheduler)) { today }
 
     private val mwf = Schedule.Weekdays(setOf(Weekday.MON, Weekday.WED, Weekday.FRI))
 
@@ -154,6 +160,59 @@ class SqlDelightRoutineRepositoryTest {
                     .first()
                     .single()
                     .targetCount,
+            )
+        }
+
+    @Test
+    fun updateTargetSyncsTodayRecordOnly() =
+        runTest {
+            val db = openDb(create = true)
+            val repo = repo(db)
+            val records = SqlDelightDayRecordRepository(db, clock, StandardTestDispatcher(testScheduler))
+            val id = repo.create("스트레칭", mwf, TargetCount(3))
+            records.check(id, yesterday, TargetCount(3))
+            records.check(id, today, TargetCount(3))
+
+            repo.update(id, "스트레칭", mwf, TargetCount(2))
+
+            assertEquals(
+                2,
+                records
+                    .observe(today)
+                    .first()
+                    .single()
+                    .targetCount.value,
+            )
+            assertEquals(
+                3,
+                records
+                    .observe(yesterday)
+                    .first()
+                    .single()
+                    .targetCount.value,
+            )
+        }
+
+    @Test
+    fun updateWithSameTargetKeepsTodayRecordUntouched() =
+        runTest {
+            val db = openDb(create = true)
+            val repo = repo(db)
+            val records = SqlDelightDayRecordRepository(db, clock, StandardTestDispatcher(testScheduler))
+            val id = repo.create("스트레칭", mwf, TargetCount(3))
+            records.check(id, today, TargetCount(3))
+            val t0 = clock.current
+
+            clock.current = start + 7.seconds
+            repo.update(id, "새 이름", mwf, TargetCount(3))
+
+            assertEquals(
+                t0,
+                records
+                    .observe(today)
+                    .first()
+                    .single()
+                    .updatedAt,
             )
         }
 
